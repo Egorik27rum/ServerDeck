@@ -177,6 +177,8 @@ class MainWindow(QMainWindow):
             control.setEnabled(False)
 
     def configure_profile(self):
+        if self.files.saving():
+            return
         from .qt_connection import Connection
         from .qt_setup import Setup
 

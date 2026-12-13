@@ -3,7 +3,7 @@
 <p align="center">Консоль, файлы и команды для серверов Minecraft и Project Zomboid в одном приложении.</p>
 
 <p align="center">
-  <a href="https://github.com/Egorik27rum/game-server-client/releases/latest"><strong>Скачать Setup</strong></a> ·
+  <a href="https://github.com/Egorik27rum/ServerDeck/releases/latest"><strong>Скачать Setup</strong></a> ·
   <a href="#первый-запуск">Первый запуск</a> ·
   <a href="#ассистент">Ассистент</a> ·
   <a href="#обновление">Обновление</a>
@@ -11,7 +11,7 @@
 
 ## Скачать
 
-Откройте [последний стабильный выпуск](https://github.com/Egorik27rum/game-server-client/releases/latest) и выберите файл из раздела **Assets**.
+Откройте [последний стабильный выпуск](https://github.com/Egorik27rum/ServerDeck/releases/latest) и выберите файл из раздела **Assets**.
 
 | Система | Файл | Как запустить |
 | --- | --- | --- |
@@ -112,7 +112,7 @@
 
 ## Обновление
 
-В верхней панели любой игры нажмите **«Проверить обновления»**. Клиент проверяет [стабильный выпуск ServerDeck](https://github.com/Egorik27rum/game-server-client/releases/latest) и сверяет SHA-256 файла для текущего формата. На Windows запускается Setup. На Linux клиент заменяет AppImage или обновляет пользовательскую установку Flatpak. После обновления на Linux перезапустите приложение. Для обновления Windows-версии 0.2.0 скачайте Setup вручную. Профили обеих игр сохраняются.
+В верхней панели любой игры нажмите **«Проверить обновления»**. Клиент проверяет [стабильный выпуск ServerDeck](https://github.com/Egorik27rum/ServerDeck/releases/latest) и сверяет SHA-256 файла для текущего формата. На Windows запускается Setup. На Linux клиент заменяет AppImage или обновляет пользовательскую установку Flatpak. После обновления на Linux перезапустите приложение. Для обновления Windows-версии 0.2.0 скачайте Setup вручную. Профили обеих игр сохраняются.
 
 <details>
 <summary>Деморежим, запуск из исходников и сборка</summary>

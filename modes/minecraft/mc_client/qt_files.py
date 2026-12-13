@@ -316,7 +316,11 @@ class FileWorkspace(QObject):
             self.set_status("Ошибка", str(error))
             if failed is not None:
                 failed()
-            self.window.connection.notice(f"SFTP · {error}", "#f48771")
+            notice = getattr(self.window.connection, "notice", None)
+            if notice is not None:
+                notice(f"SFTP · {error}", "#f48771")
+            else:
+                self.window.write_log_parts(((f"[Клиент] Файлы · {error}\n", "#f48771"),))
         else:
             self.set_status("Готов")
             completed(result)
@@ -332,6 +336,7 @@ class FileWorkspace(QObject):
 
     def update_controls(self):
         pending = self.job is not None
+        self.window.connection_button.setEnabled(not self.saving())
         self.window.tree.setEnabled(self.files is not None and not pending)
         self.window.filter.setEnabled(self.root_loaded)
         self.window.refresh_files.setEnabled(self.files is not None and not pending)
@@ -341,6 +346,9 @@ class FileWorkspace(QObject):
         if page and page.resolve_button:
             page.resolve_button.setEnabled(bool(page.conflict and self.files and not pending
                                                and page.host == getattr(self.files.session, "file_scope", self.files.session.host)))
+
+    def saving(self):
+        return self.job is not None and self.job[-1] is not None
 
     def saving_page(self, page):
         return self.job is not None and self.job[-1] is page

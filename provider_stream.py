@@ -7,22 +7,37 @@ from threading import Event, Thread
 from time import monotonic
 
 
-def api_stream(response, cancel, progress):
+def _event_data(response, cancel):
+    fields = []
     for line in response:
         if cancel.is_set():
             raise ValueError("Запрос прерван.")
-        if not line.startswith(b"data: "):
-            continue
-        data = line[6:].strip()
+        line = line.rstrip(b"\r\n")
+        if line.startswith(b"data:"):
+            fields.append(line[5:].removeprefix(b" "))
+        elif not line and fields:
+            yield b"\n".join(fields)
+            fields.clear()
+    if fields:
+        yield b"\n".join(fields)
+
+
+def api_stream(response, cancel, progress):
+    for data in _event_data(response, cancel):
         if data == b"[DONE]":
             break
         event = json.loads(data)
+        if not isinstance(event, dict):
+            raise ValueError("Некорректное событие провайдера.")
         kind = event.get("type")
-        if kind == "response.output_item.added" and event.get("item", {}).get("type") == "reasoning":
+        item = event.get("item")
+        if kind == "response.output_item.added" and isinstance(item, dict) and item.get("type") == "reasoning":
             progress("Рассуждение")
         elif kind == "response.output_text.delta":
             progress("Получение ответа")
         elif kind == "response.completed":
+            if not isinstance(event.get("response"), dict):
+                raise ValueError("Некорректный ответ провайдера.")
             return event["response"]
         elif kind in {"error", "response.failed", "response.incomplete"}:
             break

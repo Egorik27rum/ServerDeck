@@ -7,7 +7,7 @@
 <p align="center">Консоль Minecraft, файлы сервера и ассистент в одном окне.<br>Запустите NeoForge на своём компьютере или подключитесь к готовому серверу по SSH.</p>
 
 <p align="center">
-  <a href="https://github.com/Egorik27rum/game-server-client/releases/latest"><strong>Скачать</strong></a> ·
+  <a href="https://github.com/Egorik27rum/ServerDeck/releases/latest"><strong>Скачать</strong></a> ·
   <a href="#первый-запуск">Первый запуск</a> ·
   <a href="#ассистент">Ассистент</a> ·
   <a href="#обновление">Обновление</a>
@@ -15,7 +15,7 @@
 
 ## Скачать
 
-Откройте последний стабильный выпуск ServerDeck, скачайте пакет для своей платформы и выберите **Minecraft** в меню игр. Оба режима входят в один пакет. [Выпуски](https://github.com/Egorik27rum/game-server-client/releases/latest)
+Откройте последний стабильный выпуск ServerDeck, скачайте пакет для своей платформы и выберите **Minecraft** в меню игр. Оба режима входят в один пакет. [Выпуски](https://github.com/Egorik27rum/ServerDeck/releases/latest)
 
 | Система | Файл | Как запустить |
 | --- | --- | --- |

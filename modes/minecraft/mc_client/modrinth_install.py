@@ -140,7 +140,7 @@ def open_modrinth(url, host, *, redirect_hosts=()):
     if not approved_url(url, host):
         raise ValueError("Адрес файла или API выходит за пределы Modrinth.")
     return build_opener(CatalogRedirect(redirect_hosts) if redirect_hosts else NoRedirect()).open(Request(url, headers={
-        "User-Agent": "Egorik27rum/ServerDeck (github.com/Egorik27rum/game-server-client)",
+        "User-Agent": "Egorik27rum/ServerDeck (github.com/Egorik27rum/ServerDeck)",
     }), timeout=20)
 
 

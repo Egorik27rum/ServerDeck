@@ -4,7 +4,7 @@
 
 ## Запуск клиента
 
-Скачайте единый пакет ServerDeck из [последнего стабильного выпуска](https://github.com/Egorik27rum/game-server-client/releases/latest) и выберите Project Zomboid. Профиль Windows хранится в `%LOCALAPPDATA%\ProjectZomboidServerClient\server.json`.
+Скачайте единый пакет ServerDeck из [последнего стабильного выпуска](https://github.com/Egorik27rum/ServerDeck/releases/latest) и выберите Project Zomboid. Профиль Windows хранится в `%LOCALAPPDATA%\ProjectZomboidServerClient\server.json`.
 
 Запуск из корня репозитория
 

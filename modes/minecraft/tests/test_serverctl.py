@@ -46,6 +46,7 @@ with Path("actions").open("a") as log:
 """
 
 
+@unittest.skipIf(os.name == "nt", "requires a POSIX host with flock")
 class ServerTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

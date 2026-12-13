@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 from pathlib import Path
 import tempfile
 from threading import Event
@@ -132,3 +133,42 @@ class Regression(unittest.TestCase):
                 finally:
                     window.close()
                     app.processEvents()
+
+
+class FirstRun(unittest.TestCase):
+    def test_launch_modes(self):
+        from importlib import import_module
+
+        for game in ("minecraft", "zomboid"):
+            entry = import_module(f"modes.{game}.client_qt")
+            windows = import_module(f"modes.{game}.mc_client.qt_window")
+            profiles = import_module(f"modes.{game}.mc_client.profile")
+            setup = import_module(f"modes.{game}.mc_client.qt_setup")
+            for case in ("fresh", "profile", "alias", "explicit", "demo", "demo-conflict", "setup"):
+                with (
+                    self.subTest(game=game, case=case),
+                    tempfile.TemporaryDirectory() as d,
+                    patch.dict(os.environ, LOCALAPPDATA=d),
+                    patch.object(windows, "MainWindow") as window,
+                    patch.object(setup, "Setup") as wizard,
+                    patch.object(QApplication, "exec", return_value=0),
+                    patch("sys.argv", ["ServerDeck"]),
+                ):
+                    if case == "profile":
+                        profiles.save_profile(profiles.Profile("remote", "/srv", "localhost", "test"))
+                    elif case == "alias":
+                        entry.settings_path().parent.mkdir(parents=True)
+                        entry.settings_path().write_text("legacy", encoding="utf-8")
+                    elif case == "explicit":
+                        sys.argv.append("example")
+                    elif case in ("demo", "demo-conflict", "setup"):
+                        sys.argv.append("--" + case)
+                    wizard.return_value.exec.return_value = 0
+                    self.assertEqual(entry.main(), 0)
+                    self.assertEqual(
+                        window.return_value.configure_profile.call_count, int(case == "fresh")
+                    )
+                    self.assertEqual(wizard.call_count, int(case == "setup"))
+                    if case in ("alias", "profile", "explicit"):
+                        expected = {"alias": "legacy", "profile": "test", "explicit": "example"}
+                        self.assertEqual(window.call_args.args[0], expected[case])

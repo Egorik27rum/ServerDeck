@@ -11,12 +11,14 @@ import subprocess
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from assistant_errors import Failure, cli_failure
 from .assistant_mods import version
 from .host_tools import host_command
+from .pz_ini import WORKSHOP_ID, parse, items
 
 APP_ID = "108600"
 INI_NAME = re.compile(r"[A-Za-z0-9_-]+\.ini", re.IGNORECASE)
-WORKSHOP_ID = re.compile(r"[1-9][0-9]{0,19}")
+
 INSTALL = re.compile(r"^(?:пожалуйста[, ]+)?(?:(?:прочитай|read)\s+`?[a-z0-9_-]+\.ini`?\s+(?:и|and)\s+)?"
                      r"(?:установи(?:те)?\s+моды|install\s+(?:the\s+)?mods)\b", re.IGNORECASE)
 
@@ -51,14 +53,7 @@ def read_plan(files, filename):
     snapshot, ini = files.read(filename)
     if len(snapshot.data) > 65536:
         raise ValueError("INI больше 64 КиБ.")
-    options = {}
-    for line in ini.text.splitlines():
-        key, sep, value = line.partition("=")
-        key = key.strip()
-        if sep and key in {"Mods", "WorkshopItems"}:
-            if key in options:
-                raise ValueError(f"{filename} содержит несколько строк {key}.")
-            options[key] = tuple(dict.fromkeys(item.strip() for item in value.split(";") if item.strip()))
+    options = {key: tuple(dict.fromkeys(items(value))) for key, value in parse(ini.text, strict=False).items()}
     packages = options.get("WorkshopItems", ())
     mods = tuple(dict.fromkeys(name.lstrip("\\") for name in options.get("Mods", ())))
     if not mods:
@@ -114,20 +109,22 @@ def source_packages(items, scratch, cancel):
     for item in missing:
         args += ["+workshop_download_item", APP_ID, item, "validate"]
     with subprocess.Popen(host_command(*args, "+quit", directory=str(scratch)), cwd=scratch,
-                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
         for _ in range(600):
             if cancel.is_set():
                 process.kill()
                 raise ValueError("Установка отменена.")
             try:
-                process.wait(timeout=1)
+                _, stderr = process.communicate(timeout=1)
                 break
             except subprocess.TimeoutExpired:
                 continue
         else:
             process.kill()
-            raise ValueError("SteamCMD не завершил загрузку за 10 минут.")
+            raise Failure("TIMEOUT", "SteamCMD не завершил загрузку за 10 минут.")
+        if process.returncode:
+            raise cli_failure(process.returncode, stderr.decode("utf-8", "replace"))
     roots.insert(0, scratch / "steamapps/workshop/content" / APP_ID)
     for item in missing:
         sources[item] = find_package(roots, item)
@@ -243,7 +240,7 @@ def install(files, plan, cancel):
                     installed.append(identifier)
             except (OSError, ValueError) as error:
                 if installed:
-                    raise ValueError(f"Установлены {', '.join(installed)}. Остальные не установлены: {error}") from error
+                    raise Failure("PARTIAL_FAILURE", f"Установлены {', '.join(installed)}. Остальные не установлены.") from error
                 if isinstance(error, OSError):
                     reason = error.strerror or type(error).__name__
                     raise ValueError(f"Не удалось записать моды в серверный каталог: {reason}.") from error

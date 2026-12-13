@@ -1,6 +1,8 @@
 """Normalize provider stream events without exposing raw reasoning or tool output."""
 
 import json
+from collections import deque
+from assistant_errors import Failure, cli_failure
 from queue import Empty, Full, Queue
 from subprocess import TimeoutExpired
 from threading import Event, Thread
@@ -40,13 +42,19 @@ def api_stream(response, cancel, progress):
                 raise ValueError("Некорректный ответ провайдера.")
             return event["response"]
         elif kind in {"error", "response.failed", "response.incomplete"}:
-            break
+            raise Failure("PROVIDER_ERROR", kind)
     raise ValueError("Провайдер завершил поток без готового ответа.")
 
 
 def cli_stream(process, provider, prompt, cancel, progress):
     lines = Queue(maxsize=32)
     closed = Event()
+
+    diagnostics = deque(maxlen=16)
+
+    def drain_errors():
+        for chunk in iter(lambda: process.stderr.read(1024), ""):
+            diagnostics.append(chunk)
 
     def drain():
         try:
@@ -72,6 +80,9 @@ def cli_stream(process, provider, prompt, cancel, progress):
         except (BrokenPipeError, OSError):
             pass
 
+    errors = Thread(target=drain_errors, daemon=True)
+    if getattr(process, "stderr", None) is not None:
+        errors.start()
     Thread(target=drain, daemon=True).start()
     Thread(target=send, daemon=True).start()
     deadline = monotonic() + 180
@@ -83,9 +94,12 @@ def cli_stream(process, provider, prompt, cancel, progress):
             except Empty:
                 continue
             if line is None:
-                if process.wait(timeout=2) == 0 and output is not None:
+                status = process.wait(timeout=2)
+                if errors.ident is not None:
+                    errors.join(timeout=1)
+                if status == 0 and output is not None:
                     return output
-                break
+                raise cli_failure(status, "".join(diagnostics))
             try:
                 event = json.loads(line)
             except ValueError:
@@ -107,11 +121,13 @@ def cli_stream(process, provider, prompt, cancel, progress):
                     progress("Получение ответа")
             elif kind == "result" and not event.get("is_error") and "structured_output" in event:
                 output = json.dumps(event["structured_output"])
-    except TimeoutExpired:
-        pass
+    except TimeoutExpired as error:
+        raise Failure("TIMEOUT", "CLI") from error
     finally:
         closed.set()
         if process.poll() is None:
             process.kill()
         process.wait()
-    raise ValueError("CLI завершился без готового ответа. Проверьте версию и вход в аккаунт.")
+    if cancel.is_set():
+        raise ValueError("Запрос прерван.")
+    raise Failure("TIMEOUT", "CLI")

@@ -37,6 +37,8 @@ class FileMenu:
             menu.addSeparator()
             self.add(menu, "Загрузить с компьютера…", self.upload)
             self.add(menu, "Вставить файл", self.paste_file, enabled=self.can_paste())
+            if not self.path:
+                self.add(menu, "Создать профиль Project Zomboid…", self.create_profile)
             self.add(menu, "Создать файл…", lambda: self.create(directory=False))
             self.add(menu, "Создать папку…", lambda: self.create(directory=True))
         menu.addSeparator()
@@ -138,6 +140,14 @@ class FileMenu:
         directory = self.path if self.directory else posixpath.dirname(self.path)
         other = posixpath.dirname(destination) if destination else directory
         self.workspace.refresh_loaded_directories({directory, other})
+
+    def create_profile(self):
+        from .server_profiles import create_profile
+
+        name = self.ask("Создать профиль Project Zomboid", "Имя сервера без .ini", "")
+        if name:
+            self.submit("Создание профиля…", create_profile, self.files, name,
+                        completed=self.refresh, page=self)
 
     def create(self, *, directory):
         title = "Создать папку" if directory else "Создать файл"

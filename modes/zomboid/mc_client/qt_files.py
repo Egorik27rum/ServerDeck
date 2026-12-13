@@ -27,6 +27,7 @@ class FileWorkspace(QObject):
         self.job = None
         self.archive_prompt = None
         self.root_loaded = False
+        self.refresh_pending = False
         self.timer = QTimer(self, interval=75)
         self.timer.timeout.connect(self.finish_job)
         self.timer.start()
@@ -38,6 +39,7 @@ class FileWorkspace(QObject):
         if self.job is not None:
             self.job[0].cancel()
             self.job = None
+        self.refresh_pending = False
         self.window.copied_remote_file = None
         self.files = files if files is not None else ServerFiles(session) if session else None
         self.root_loaded = False
@@ -53,7 +55,9 @@ class FileWorkspace(QObject):
 
     def refresh_tree(self):
         if not self.files or self.job is not None:
+            self.refresh_pending = bool(self.files)
             return
+        self.refresh_pending = False
         self.submit("Загрузка дерева…", self.files.list, "",
                     completed=self.replace_root)
 
@@ -325,6 +329,8 @@ class FileWorkspace(QObject):
             self.set_status("Готов")
             completed(result)
         self.update_controls()
+        if self.refresh_pending and self.job is None:
+            self.refresh_tree()
 
     def set_status(self, state, details=""):
         transport = getattr(self.files, "transport", "SFTP")
@@ -348,7 +354,9 @@ class FileWorkspace(QObject):
                                                and page.host == getattr(self.files.session, "file_scope", self.files.session.host)))
 
     def saving(self):
-        return self.job is not None and self.job[-1] is not None
+        assistant_job = getattr(self.window.assistant, "job", None)
+        return bool((assistant_job and assistant_job[2] == "profile-commit")
+                    or (self.job is not None and self.job[-1] is not None))
 
     def saving_page(self, page):
         return self.job is not None and self.job[-1] is page

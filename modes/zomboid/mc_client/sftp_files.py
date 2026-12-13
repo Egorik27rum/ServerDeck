@@ -58,6 +58,10 @@ class TextFile:
         return data
 
 
+class MissingFile(ValueError):
+    """The requested file was absent at snapshot time."""
+
+
 class VersionConflict(Exception):
     def __init__(self, snapshot):
         super().__init__("Файл изменился на сервере.")
@@ -186,7 +190,7 @@ class ServerFiles:
             remote = self.remote_path(sftp, path)
             snapshot = self.snapshot(sftp, remote)
             if snapshot is None:
-                raise ValueError("Файл удалён с сервера.")
+                raise MissingFile("Файл удалён с сервера.")
             return snapshot, TextFile.from_snapshot(snapshot)
 
     def read_previewable(self, path, *, archive=False):
@@ -328,6 +332,9 @@ class ServerFiles:
                     created = True
                     sftp.chmod(temporary, 0o600)
                     pending.write(data)
+                staged = self.snapshot(sftp, temporary)
+                if staged is None or staged.data != data:
+                    raise OSError("Временная копия повреждена. Исходный файл сохранён.")
                 sftp.chmod(temporary, mode)
                 current = self.snapshot(sftp, remote)
                 if current != expected:

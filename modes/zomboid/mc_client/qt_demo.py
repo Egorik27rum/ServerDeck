@@ -1,16 +1,10 @@
 """Offline samples for the Project Zomboid workspace."""
 
+from .pz_ini import PROFILE_TEMPLATE
+
 DIRECTORIES = ()
 FILES = {
-    "servertest.ini": """# Project Zomboid Build 42
-PublicName=Knox County
-DefaultPort=16261
-Public=false
-MaxPlayers=64
-Map=Muldraugh, KY
-Mods=
-WorkshopItems=
-""",
+    "servertest.ini": PROFILE_TEMPLATE.format(name="Knox County"),
     "servertest_SandboxVars.lua": """SandboxVars = {
     VERSION = 6,
     Zombies = 3,

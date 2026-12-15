@@ -65,12 +65,19 @@ def inspect(fs, root, *, mods=None, build="", item="", first=False):
             identifier = fields.get("id", "").lstrip("\\")
             if identifier:
                 fields["_folder"] = directory
-                fields["_item"] = item
+                source = item or read_metadata(fs, posixpath.join(directory,".serverdeck-workshop"), 20)
+                fields["_item"] = source if re.fullmatch("[1-9][0-9]{0,19}",source) else ""
                 fields["_maps"] = []
                 for branch in dict.fromkeys((variant, "common", "")):
                     if branch and branch not in branches:
                         continue
-                    base = posixpath.join(directory, branch, "media/maps")
+                    media = posixpath.join(directory, branch, "media")
+                    try:
+                        if not stat.S_ISDIR(fs.lstat(media).st_mode):
+                            continue
+                    except FileNotFoundError:
+                        continue
+                    base = posixpath.join(media, "maps")
                     for name in entries(fs, base):
                         if read_metadata(fs, posixpath.join(base, name, "map.info"), 65536):
                             fields["_maps"].append(name)

@@ -98,6 +98,27 @@ def roots(profile):
     return [p for p in (*profile.workshop.split(";"), *profile.extra.split(";")) if p]
 
 
+def controller(fs, path):
+    for filename in ("serverctl.sh", "start.sh"):
+        if not stat.S_ISREG(fs.lstat(posix.join(path, filename)).st_mode):
+            return False
+    script = read_metadata(fs, posix.join(path, "serverctl.sh"), 131072).lower()
+    start = read_metadata(fs, posix.join(path, "start.sh"), 131072).lower()
+    if "mc-server-client" in script or "minecraft" in start:
+        return False
+    if any(
+        marker in script + "\n" + start for marker in ("pz-server", "zomboid", "zombie.network.gameserver")
+    ):
+        return True
+    for filename in ("ProjectZomboid64", "projectzomboid.jar", "start-server.sh"):
+        try:
+            if stat.S_ISREG(fs.lstat(posix.join(path, filename)).st_mode):
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
 def remote(fs, profile):
     home = fs.normalize(".")
     install = profile.directory
@@ -106,15 +127,17 @@ def remote(fs, profile):
         for name in entries(fs, home):
             path = posix.join(home, name)
             try:
-                if all(
-                    stat.S_ISREG(fs.lstat(posix.join(path, f)).st_mode) for f in ("serverctl.sh", "start.sh")
-                ):
+                if controller(fs, path):
                     found.append(path)
             except (FileNotFoundError, PermissionError):
                 continue
         if len(found) != 1:
             raise ValueError("Укажите каталог с serverctl.sh и start.sh: " + ", ".join(found))
         install = found[0]
+    elif not controller(fs, fs.normalize(install)):
+        raise ValueError(
+            "Проверьте каталог PZ и скрипты start.sh и serverctl.sh. Признаки Project Zomboid не найдены."
+        )
     data = profile.data or (posix.dirname(profile.config) if profile.config else home + "/Zomboid")
     config = profile.config or posix.join(data, "Server")
     for path in (install, data, config, *roots(profile)):

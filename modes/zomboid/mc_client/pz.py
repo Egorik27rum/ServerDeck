@@ -71,7 +71,9 @@ def change(values, name, fields, enable, build):
         return
     lower, upper = version(fields.get("versionMin", "")), version(fields.get("versionMax", ""))
     if version(build) and ((lower and version(build) < lower) or (upper and version(build) > upper)):
-        raise ValueError(f"{name} несовместим с PZ {build}")
+        minimum = fields.get("versionMin") or "…"
+        maximum = fields.get("versionMax") or "…"
+        raise ValueError(f"{name} несовместим с PZ {build} (заявлено {minimum}–{maximum})")
     if name not in identifiers(values):
         prefix = "\\" if any(v.startswith("\\") for v in mods) else ""
         mods.append(prefix + name)

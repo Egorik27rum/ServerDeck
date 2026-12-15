@@ -130,7 +130,8 @@ class EnvironmentTest(unittest.TestCase):
                 return self.path(path).stat()
 
         for filename in ("serverctl.sh", "start.sh"):
-            (root / "other" / filename).touch()
+            (root / "other" / filename).write_text("pz-server")
+            (root / "steamapps" / filename).write_text("mc-server-client")
         (root / "Zomboid" / "Server").mkdir(parents=True)
         profile = remote(Transport(root), Profile("remote", "/", "pz", "termux"))
         self.assertEqual(profile.directory, "/custom/user/other")
@@ -177,6 +178,16 @@ class EnvironmentTest(unittest.TestCase):
                 dialog = Manager(window)
                 wait(lambda: not dialog.pending)
                 self.assertEqual(dialog.tree.topLevelItemCount(), 3)
+                dialog.build = "42.22.2"
+                dialog.cache = {
+                    "Future": [("42", {"_item": "124", "versionMin": "42.23"})],
+                    "Other": [("42", {"_item": "125"})],
+                }
+                dialog.fields["WorkshopItems"].setText("123;124;125")
+                dialog.suggest()
+                self.assertEqual(dialog.values()["Mods"], ["Lost", "A", "Other"])
+                self.assertIn("42.23", dialog.notes.toPlainText())
+                dialog.display(dialog.doc)
                 dialog.reject()
             c.run("start")
             wait(lambda: "ready" in window.output.toPlainText())

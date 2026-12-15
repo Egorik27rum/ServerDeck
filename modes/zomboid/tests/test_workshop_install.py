@@ -52,9 +52,10 @@ class WorkshopInstallTest(unittest.TestCase):
             (self.source / "example.txt").write_text("new")
             install(self.files, plan, Event(), update=True)
         self.assertEqual((self.mods / "DemoFolder/42/example.txt").read_text(),"new")
-        backup, = self.mods.glob(".serverdeck-backup-*")
+        backup, = self.mods.glob(".serverdeck-backups/*")
         self.assertEqual((backup / "42/example.txt").read_text(),"sample")
         self.assertEqual(len(self.files.mod_manifests()[1]["Demo"]),1)
+        self.assertEqual(self.files.mod_manifests()[1]["Demo"][0][1]["_item"], "12345")
 
     def test_install_uses_zomboid_parent_in_sftp_transport(self):
         class FakeSftp(LocalFilesystem):

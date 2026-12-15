@@ -7,6 +7,7 @@ from pathlib import Path
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -246,13 +247,27 @@ def install(files, plan, cancel, *, update=False):
                     created = []
                     staged[identifier] = temporary, destination, created
                     stage_tree(fs, folder, temporary, cancel, created, budget)
+                    # Preserve provenance when copying out of the numbered Workshop directory.
+                    source_item = next(item for item, package in sources.items() if folder.parent.parent == package)
+                    marker = posixpath.join(temporary, ".serverdeck-workshop")
+                    with fs.open(marker, "wx") as output:
+                        created.append((False, marker))
+                        output.write(source_item.encode("ascii"))
                 if cancel.is_set() or files.read(plan.filename)[0] != plan.snapshot:
                     raise ValueError("Установка отменена или INI изменён. Повторите запрос.")
                 for identifier, (temporary, destination, created) in staged.items():
                     if cancel.is_set():
                         raise ValueError("Установка отменена.")
                     if identifier in previous:
-                        backup = posixpath.join(target, ".serverdeck-backup-" + uuid4().hex)
+                        archive = posixpath.join(target, ".serverdeck-backups")
+                        try:
+                            info = fs.lstat(archive)
+                        except FileNotFoundError:
+                            fs.mkdir(archive)
+                        else:
+                            if not stat.S_ISDIR(info.st_mode):
+                                raise ValueError("Каталог копий модов недоступен или является ссылкой.")
+                        backup = posixpath.join(archive, uuid4().hex)
                         fs.rename(destination, backup)
                         try:
                             fs.rename(temporary, destination)

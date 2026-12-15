@@ -87,6 +87,7 @@ class Manager(QDialog):
         self.layout_box.addLayout(row)
         for label, func in (
             ("Вкл / выкл", self.toggle),
+            ("Из WorkshopItems", self.suggest),
             ("Сохранить INI", self.save),
             ("Установить по INI", self.download),
             ("Обновить мод", lambda: self.download(True)),
@@ -229,6 +230,38 @@ class Manager(QDialog):
         if not self.cache:
             notes.append("Workshop на ПК не найден. Проверьте библиотеки Steam или SteamCMD.")
         self.notes.setPlainText("\n".join(notes) or "Ошибок списка не обнаружено.")
+
+    def suggest(self):
+        if not self.doc:
+            return
+        values = self.values()
+        by_item = {}
+        for collection in (self.inventory, self.cache):
+            for name, variants in collection.items():
+                for _, fields in variants:
+                    item = fields.get("_item")
+                    if item:
+                        by_item.setdefault(item, {}).setdefault(name, fields)
+        skipped = []
+        for item in values["WorkshopItems"]:
+            candidates = by_item.get(item, {})
+            if len(candidates) != 1:
+                skipped.append(item + " · " + (", ".join(candidates) or "нет файлов"))
+                continue
+            name, fields = next(iter(candidates.items()))
+            if name not in pz.identifiers(values):
+                try:
+                    pz.change(values, name, fields, True, self.build)
+                except ValueError as error:
+                    skipped.append(f"{item} · {error}")
+        self.fill(values)
+        if skipped:
+            self.notes.setPlainText(
+                "Выберите вручную или проверьте файлы\n"
+                + "\n".join(skipped)
+                + "\n"
+                + self.notes.toPlainText()
+            )
 
     def toggle(self, *_):
         item = self.tree.currentItem()

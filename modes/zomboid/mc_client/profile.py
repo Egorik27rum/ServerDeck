@@ -26,6 +26,11 @@ class Profile:
     loopback: bool = False
 
     def __post_init__(self):
+        if not all(isinstance(value, str) for value in
+                   (self.mode, self.directory, self.game, self.host, self.identity)):
+            raise ValueError("Некорректные поля профиля.")
+        if self.port is not None and type(self.port) is not int:
+            raise ValueError("Недопустимый порт SSH.")
         if self.mode not in {"local", "remote"} or not self.directory:
             raise ValueError("Укажите каталог и игровой адрес.")
         if any(ord(char) < 32 for char in self.directory):

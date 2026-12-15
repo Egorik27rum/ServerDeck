@@ -134,8 +134,9 @@ class SshSession:
             stderr = error.decode("utf-8", "replace").strip()
             if child.returncode:
                 failure = stderr or f"Код выхода SSH {child.returncode}"
-                if include_stderr and stdout:
-                    failure = f"stdout:\n{stdout}\n\nstderr:\n{failure}"
+                if include_stderr:
+                    from assistant_errors import cli_failure
+                    raise cli_failure(child.returncode, stderr)
                 raise RuntimeError(failure)
         if include_stderr and stderr:
             return f"stdout:\n{stdout}\n\nstderr:\n{stderr}"

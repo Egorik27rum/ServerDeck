@@ -177,6 +177,8 @@ class MainWindow(QMainWindow):
             control.setEnabled(False)
 
     def configure_profile(self):
+        if self.files.saving():
+            return
         from .qt_connection import Connection
         from .qt_setup import Setup
 
@@ -598,7 +600,7 @@ class MainWindow(QMainWindow):
             return False
         if self.files is not None:
             pages = [self.tabs.widget(i) for i in range(self.tabs.count())]
-            if any(self.files.saving_page(page) for page in pages):
+            if self.files.saving():
                 return False
             if any(page.editor.document().isModified() for page in pages):
                 answer = QMessageBox.question(self, "Закрыть приложение?",

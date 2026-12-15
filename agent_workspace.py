@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton, QVBoxLayout, QWidget,
 )
 
-from assistant_server_tools import QUERIES, archive, backup_target, diagnose, profile_path, query
+from assistant_server_tools import QUERIES, archive, backup_target, diagnose, profile_path, query, write_backup
 from execution_trace import ExecutionTrace, STATUS, trace_output
 
 SLASH = {
@@ -446,11 +446,7 @@ class AgentWorkspaceMixin:
                        "after": data, "applied": None}
         self.show_diff(filename, document.text, replacement)
 
-    @staticmethod
-    def write_backup(files, filename, data):
-        destination = f"{filename}.{uuid4().hex[:12]}.bak"
-        files.save(destination, None, data)
-        return destination
+    write_backup = staticmethod(write_backup)
 
     def backup_config(self, filename, flag, *, follow=False):
         if not filename and self.change:

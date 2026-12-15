@@ -44,14 +44,17 @@ def main():
             return 0
         profile = setup.profile
 
-    window = MainWindow(args.host if args.host and not args.setup else
-                        (profile.host if profile else load_host() if settings_path().is_file() else None), demo=demo,
-                        conflict=args.demo_conflict, profile=profile)
+    host = profile.host if profile else args.host
+    if not demo and not profile and not host and settings_path().is_file():
+        host = load_host()
+    window = MainWindow(host, demo=demo, conflict=args.demo_conflict, profile=profile)
     if installed_client():
         from PySide6.QtCore import QTimer
 
         QTimer.singleShot(10000, clear_downloads)
     window.show()
+    if not demo and profile is None and not host:
+        window.configure_profile()
     return app.exec()
 
 

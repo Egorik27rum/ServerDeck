@@ -67,7 +67,14 @@ jobs:
       - name: Verify installed games
         shell: pwsh
         run: |
-          $destination = Join-Path $env:RUNNER_TEMP 'ServerDeck'
+          $root = Join-Path $env:RUNNER_TEMP 'custom-install'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          if (!(Test-Path 'E:\')) {
+            subst.exe E: $root
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to map test drive' }
+            $root = 'E:\'
+          }
+          $destination = Join-Path $root 'ServerDeck Custom'
           $flags = @(('/DIR="{0}"' -f $destination), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
           $setup = Start-Process ./dist/GameServerClient-Setup-x64.exe -Wait -PassThru -ArgumentList $flags
           if ($setup.ExitCode -ne 0) { throw "Setup exited with $($setup.ExitCode)" }

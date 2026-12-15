@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 from tempfile import NamedTemporaryFile
+from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -22,6 +23,12 @@ QUERIES = {
 BACKUP_SUFFIX = re.compile(r"\.[0-9a-f]{12}\.bak$")
 MAX_HASH_BYTES = 512 * 1024**2
 ISSUES = re.compile(r"exception|\berror\b|\bfatal\b|crash|outofmemory|failed|missing depend", re.I)
+
+
+def write_backup(files, filename, data):
+    destination = f"{filename}.{uuid4().hex[:12]}.bak"
+    files.save(destination, None, data)
+    return destination
 
 
 def profile_path(value, *, root=False):

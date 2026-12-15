@@ -14,13 +14,34 @@ from PySide6.QtWidgets import (
 
 from agent_workspace import AgentWorkspaceMixin
 
-from .assistant import CONFIGS, READ, WRITE, ask, file_query, permission, valid_model_id, validate
-from .sftp_files import TextFile
+from assistant_errors import Failure, classify, log_failure
+from . import server_profiles as profiles
+from .assistant import (
+    CONFIGS, READ, WRITE, ask, create_request, explicit_profile_write, file_query,
+    permission, valid_model_id, validate,
+)
+from .sftp_files import MissingFile, TextFile, VersionConflict
 from .workshop_install import INI_NAME, install, install_request, read_plan
 from .assistant_web import DOWNLOAD_LIMIT, fetch, read_page, search_github, search_web, target
 from execution_trace import Transcript
 from .qt_assistant_skills import SkillSelection
 from .qt_editor import paint_background_dots
+
+
+SECRET_OPTION = re.compile(
+    r"(?im)^([ \t]*[\w.\-]*(?:password|passwd|secret|token|api[_-]?key|webhook|credential)"
+    r"[\w.\-]*[ \t]*[:=][ \t]*).+$"
+)
+
+
+def restore_secrets(original, proposal):
+    """Only restore unchanged placeholders in the same order, never guess a value."""
+    secrets = list(SECRET_OPTION.finditer(original))
+    placeholders = [match.group(1) + "[скрыто]" for match in secrets]
+    if placeholders != [match.group() for match in SECRET_OPTION.finditer(proposal)]:
+        raise Failure("ACCESS_DENIED", "Скрытые параметры можно менять только в редакторе.")
+    ordered = iter(secrets)
+    return SECRET_OPTION.sub(lambda _: next(ordered).group(), proposal)
 
 
 class AssistantInput(QPlainTextEdit):
@@ -364,6 +385,12 @@ class Assistant(AgentWorkspaceMixin, QWidget):
         if self.window.demo:
             self.post("tool", "Демонстрационный профиль. Используйте команды и пример diff.")
             return
+        request = create_request(message)
+        if request:
+            self.apply_result(request, flag)
+            if not self.job:
+                self.finish_turn()
+            return
         filename = install_request(message)
         if filename is not None:
             self.prepare_workshop_install(filename, flag)
@@ -506,48 +533,88 @@ class Assistant(AgentWorkspaceMixin, QWidget):
             if self.job is None:
                 self.finish_turn()
 
+    def start_profile(self, action, argument, content, flag, mode, decision):
+        files = self.scope[2]
+        if not files or self.window.demo:
+            self.pending_reply = str(Failure("ACCESS_DENIED", "Подключите файловый профиль."))
+            return
+        write = action in profiles.PROFILE_WRITE
+        if write:
+            self.profile_mode = mode
+            self.profile_confirm = (decision == "confirm" or bool(self.web_requests)
+                                    or not explicit_profile_write(self.turn_request, action, argument, content))
+        self.start_operation("Подготовка профиля" if write else "Проверка профилей", "file",
+                             environment=getattr(files, "transport", "SFTP"), command=f"{action} {argument}")
+        operation = profiles.prepare if write else profiles.query
+        kind = "profile-config" if action == "profile_config" else "profile-plan" if write else "profile-query"
+        self.set_job(self.executor.submit(operation, files, action, argument, content), flag, kind)
+
+    def confirm_profile(self, plan, flag):
+        self.finish_operation("done", plan.detail)
+        scope = self.scope
+        mode = self.profile_mode
+        if mode != self.mode.currentData() or not self.isVisible():
+            self.pending_reply = "Действие отменено. Изменился режим или окно."
+            return
+        changed = not plan.before or plan.before.data != plan.data
+        if changed and (plan.destructive or self.profile_confirm):
+            if not self.confirm_action(plan.action, plan.target, plan.detail):
+                self.pending_reply = "Пользователь отклонил действие. Файлы не изменены."
+                return
+        if (scope != self.current_scope() or flag.is_set() or not self.isVisible()
+                or mode != self.mode.currentData() or permission(mode, plan.action) == "deny"):
+            self.pending_reply = "Действие отменено. Проверьте подключение и режим доступа."
+            return
+        self.start_operation("Запись и проверка профиля" if changed else "Проверка профиля",
+                             "file", command=plan.target)
+        self.set_job(self.executor.submit(profiles.commit, scope[2], plan), flag, "profile-commit")
+
     def complete_job(self, future, flag, kind):
         try:
             result = future.result()
-        except ValueError as error:
-            if kind.startswith("workshop-"):
-                self.finish_operation("error", str(error))
-                self.pending_reply = str(error)
-                return
-            self.finish_operation("error", "Операция завершилась ошибкой.")
+        except Exception as error:
             if kind == "download":
                 self.download_path = None
-            # Provider errors can contain credential material in exception details.
-            if kind in {"web", "search", "download"}:
-                self.post("tool", "Не удалось получить публичный HTTPS-ответ.")
-                if kind != "download":
-                    self.ask_provider(flag)
-            elif kind == "provider" and type(error) is not ValueError:
-                self.post("tool", "Провайдер вернул некорректный ответ.")
+            default = "FILE_READ_ERROR"
+            if kind == "provider":
+                default = "PROVIDER_ERROR"
+            elif kind in {"web", "search", "download"}:
+                default = "API_ERROR"
+            elif kind.startswith("remote"):
+                default = "CLI_ERROR"
+            elif kind in {"patch", "rollback", "profile-commit", "backup", "backup-follow",
+                          "workshop-install", "file-export"}:
+                default = "FILE_WRITE_ERROR"
+            if isinstance(error, VersionConflict):
+                failure = Failure("FILE_WRITE_ERROR", "Файл изменился. Перечитайте конфигурацию.")
+            elif isinstance(error, MissingFile):
+                failure = Failure("FILE_NOT_FOUND")
+            elif type(error) is ValueError and default.startswith("FILE_"):
+                failure = Failure("INVALID_DATA", str(error))
             else:
-                self.post("tool", str(error))
+                failure = classify(error, default)
+            log_failure(error, kind + "/" + failure.code)
+            self.finish_operation("error", str(failure))
+            if kind in {"web", "search"}:
+                self.post("tool", str(failure))
+                self.ask_provider(flag)
+            else:
+                self.pending_reply = str(failure)
+            if kind == "profile-commit":
+                self.window.files.refresh_tree()
             return
-        except Exception as error:
-            detail = "Операция завершилась ошибкой."
-            if kind.startswith("workshop-"):
-                detail = "Не удалось получить файлы проекта или передать моды. Проверьте файловое подключение и доступ к каталогу mods."
-                self.finish_operation("error", detail)
-                self.pending_reply = detail
-                return
-            if kind.startswith("remote") and isinstance(error, RuntimeError):
-                detail = str(error)
-            self.finish_operation("error", detail)
-            if kind in {"web", "search", "download"}:
-                self.download_path = None
-                self.post("tool", "Не удалось получить публичный HTTPS-ответ.")
-                if kind != "download":
-                    self.ask_provider(flag)
-                return
-            if kind in {"patch", "rollback"} and type(error).__name__ == "VersionConflict":
-                self.post("tool", "Файл изменился. Перечитайте конфигурацию.")
-                return
-            self.post("tool", "Ошибка запроса. Проверьте подключение, вход и настройки провайдера."
-                      if kind == "provider" else "Операция сервера не выполнена.")
+        if kind == "profile-plan":
+            self.confirm_profile(result, flag)
+            return
+        if kind == "profile-config":
+            self.finish_operation("done", "Конфигурация показана только в текущем окне.")
+            self.transcript.append("Клиент · " + result, "tool")
+            return
+        if kind in {"profile-query", "profile-commit"}:
+            self.finish_operation("done", "Проверка завершена.")
+            if kind == "profile-commit":
+                self.window.files.refresh_tree()
+            self.pending_reply = result
             return
         if kind == "web":
             host, body = result
@@ -565,10 +632,8 @@ class Assistant(AgentWorkspaceMixin, QWidget):
             self.complete_download(result[2])
         elif kind == "provider":
             detail = f"Ответ получен · {len(result['reply'])} символов"
-            if result["action"] != "none" and result["reply"].strip():
-                detail += f"\nПояснение к действию: {result['reply']}"
             self.finish_operation("done", detail)
-            if result["action"] in {"none", "save"} and result["reply"].strip():
+            if result["action"] == "none" and result["reply"].strip():
                 self.pending_reply = result["reply"]
             self.apply_result(result, flag, continue_provider=True)
         elif kind in {"patch", "rollback"}:
@@ -599,7 +664,10 @@ class Assistant(AgentWorkspaceMixin, QWidget):
             argument, snapshot, output = result
             if snapshot is not None:
                 self.snapshots[argument] = snapshot
-            self.finish_operation("done", output or "Пустой вывод.")
+            if snapshot is not None:
+                self.finish_operation("done", f"Прочитан файл · {len(snapshot.data)} байт.")
+            else:
+                self.finish_operation("done", output or "Пустой вывод.")
             self.post("tool", output[-12000:], preview="Результат записан в карточку действия.")
             if kind in {"follow", "remote-follow"}:
                 self.ask_provider(flag)
@@ -610,14 +678,26 @@ class Assistant(AgentWorkspaceMixin, QWidget):
             return
         mode = self.mode.currentData()
         if action not in READ | WRITE:
-            self.post("tool", "Неподдерживаемое действие.")
+            self.pending_reply = str(Failure("UNSUPPORTED_ACTION"))
             return
         try:
             validate(action, argument, content)
         except ValueError as error:
-            self.post("tool", str(error))
+            self.pending_reply = str(error if isinstance(error, Failure) else Failure("INVALID_DATA", str(error)))
             return
+        if action in {"start", "restart"}:
+            verb = r"запусти(?:те)?|включи(?:те)?|start" if action == "start" else r"перезапусти(?:те)?|restart"
+            if not re.fullmatch(rf"(?:пожалуйста[, ]+)?(?:{verb})(?: (?:сервер|server))?[.!]?",
+                                self.turn_request.strip(), re.I):
+                self.pending_reply = str(Failure("ACCESS_DENIED", "Нужна отдельная команда запуска или перезапуска."))
+                return
         decision = permission(mode, action)
+        if action in profiles.PROFILE_READ | profiles.PROFILE_WRITE:
+            if decision == "deny":
+                self.pending_reply = str(Failure("ACCESS_DENIED"))
+            elif self.scope == self.current_scope() and not flag.is_set() and self.isVisible():
+                self.start_profile(action, argument, content, flag, mode, decision)
+            return
         if decision != "deny" and self.scope == self.current_scope() and not flag.is_set() and self.isVisible():
             if self.admin_action(action, argument, flag, follow=continue_provider):
                 return
@@ -626,14 +706,23 @@ class Assistant(AgentWorkspaceMixin, QWidget):
         if decision == "allow" and action in WRITE and (destructive or self.web_requests):
             decision = "confirm"
         if decision == "deny":
-            self.post("tool", "Действие заблокировано правилами доступа.")
+            self.pending_reply = str(Failure("ACCESS_DENIED"))
             return
         scope = self.scope
         if action in WRITE and (action, argument) in self.dispatched_writes:
             self.post("tool", "Это действие уже выполнено в текущем запросе.")
             return
         if action == "save":
+            original = self.snapshots.get(argument)
+            if original:
+                try:
+                    content = restore_secrets(TextFile.from_snapshot(original).text, content)
+                except Failure as error:
+                    self.pending_reply = str(error)
+                    return
             self.stage_change(argument, content)
+            if self.change and self.change["name"] == argument and not self.change["applied"]:
+                self.pending_reply = "Проверьте предложенные изменения. Файл ещё не записан."
             return
         if decision == "confirm":
             if self.trace is not None:
@@ -743,6 +832,8 @@ class Assistant(AgentWorkspaceMixin, QWidget):
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setText(f"{action} {argument}"[:1100])
         if content:
+            if action in profiles.PROFILE_WRITE:
+                dialog.setInformativeText(content[:900] + ("… См. подробности." if len(content) > 900 else ""))
             dialog.setDetailedText(content)
         dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         dialog.setDefaultButton(QMessageBox.StandardButton.No)
@@ -765,7 +856,7 @@ class Assistant(AgentWorkspaceMixin, QWidget):
             snapshot, text = files.read(argument)
             if len(snapshot.data) > 65536:
                 raise ValueError("Размер файла превышает 64 КиБ.")
-            return argument, snapshot, text.text
+            return argument, snapshot, SECRET_OPTION.sub(r"\1[скрыто]", text.text)
         raise ValueError("Неподдерживаемая файловая операция.")
 
     def shutdown(self):

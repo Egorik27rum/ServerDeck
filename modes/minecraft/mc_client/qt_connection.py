@@ -78,6 +78,8 @@ class Connection(QObject):
         self.connect_host(host, remember=False)
 
     def toggle(self):
+        if self.window.files.saving():
+            return
         if self.session is not None:
             self.disconnect()
             self.set_status("Отключено", "#829ab7")
@@ -166,7 +168,7 @@ class Connection(QObject):
 
     def update_controls(self):
         window = self.window
-        window.connection_button.setEnabled(True)
+        window.connection_button.setEnabled(not window.files.saving())
         window.connection_button.setText("Отключить" if self.session else "Подключить")
         running = self.server_state == "running" and self.operation is None
         window.send.setEnabled(running)

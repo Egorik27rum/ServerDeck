@@ -171,7 +171,7 @@ class MainWindow(QMainWindow):
             elif host:
                 self.connection = Connection(self, host, profile=profile)
             else:
-                self.connection_button.hide()
+                self.connection_button.clicked.connect(self.configure_profile)
                 self.send.setEnabled(False)
                 self.command.setEnabled(False)
                 for control in self.server_buttons.values():
@@ -179,6 +179,21 @@ class MainWindow(QMainWindow):
         self.update_assistant_visibility()
         self.install_shortcuts()
         self.apply_width(self.width())
+
+    def configure_profile(self):
+        from .qt_setup import Setup
+
+        dialog = Setup(self)
+        if not dialog.exec():
+            return
+        profile = dialog.profile
+        self.connection_button.clicked.disconnect(self.configure_profile)
+        if profile.mode == "local":
+            from .qt_local import LocalConnection
+            self.connection = LocalConnection(self, profile)
+        else:
+            from .qt_connection import Connection
+            self.connection = Connection(self, profile.host, profile=profile)
 
     def install_shortcuts(self):
         self.text_search.bind(self, self.find_text)

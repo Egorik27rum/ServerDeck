@@ -58,6 +58,10 @@ class TextFile:
         return data
 
 
+class MissingFile(ValueError):
+    """The requested file was absent at snapshot time."""
+
+
 class VersionConflict(Exception):
     def __init__(self, snapshot):
         super().__init__("Файл изменился на сервере.")
@@ -186,7 +190,7 @@ class ServerFiles:
             remote = self.remote_path(sftp, path)
             snapshot = self.snapshot(sftp, remote)
             if snapshot is None:
-                raise ValueError("Файл удалён с сервера.")
+                raise MissingFile("Файл удалён с сервера.")
             return snapshot, TextFile.from_snapshot(snapshot)
 
     def read_previewable(self, path, *, archive=False):
@@ -320,14 +324,6 @@ class ServerFiles:
             current = self.snapshot(sftp, remote)
             if current != expected:
                 raise VersionConflict(current)
-            if expected and path.lower().endswith((".ini", ".lua")):
-                backup = remote + "." + uuid4().hex[:12] + ".bak"
-                with sftp.open(backup, "wx") as copy:
-                    sftp.chmod(backup, 0o600)
-                    copy.write(expected.data)
-                verified = self.snapshot(sftp, backup)
-                if verified is None or verified.data != expected.data:
-                    raise ValueError("Не удалось проверить резервную копию. Сохранение отменено.")
             mode = stat.S_IMODE(expected.mode) if expected is not None else 0o600
             temporary = posixpath.join(posixpath.dirname(remote), ".mc-client-" + uuid4().hex)
             created = False
@@ -336,6 +332,18 @@ class ServerFiles:
                     created = True
                     sftp.chmod(temporary, 0o600)
                     pending.write(data)
+                staged = self.snapshot(sftp, temporary)
+                if staged is None or staged.data != data:
+                    raise OSError("Временная копия повреждена. Исходный файл сохранён.")
+                if expected and path.lower().endswith((".ini", ".lua")):
+                    backup = remote + "." + uuid4().hex[:12] + ".bak"
+                    with sftp.open(backup, "wx") as copy:
+                        sftp.chmod(backup, 0o600)
+                        copy.write(expected.data)
+                    verified = self.snapshot(sftp, backup)
+                    if verified is None or verified.data != expected.data:
+                        sftp.remove(backup)
+                        raise OSError("Не удалось проверить резервную копию. Сохранение отменено.")
                 sftp.chmod(temporary, mode)
                 current = self.snapshot(sftp, remote)
                 if current != expected:

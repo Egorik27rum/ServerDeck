@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-REPOSITORY = "Egorik27rum/game-server-client"
+REPOSITORY = "Egorik27rum/ServerDeck"
 ASSET = "GameServerClient-Setup-x64.exe"
 APPIMAGE = "GameServerClient-x86_64.AppImage"
 FLATPAK = "GameServerClient-x86_64.flatpak"
@@ -44,16 +44,26 @@ def installed_client():
 def latest_release(current, asset_name=ASSET):
     with urlopen(Request(API, headers={"Accept": "application/vnd.github+json"}), timeout=15) as response:
         release = json.load(response)
+    if (not isinstance(release, dict) or not isinstance(release.get("tag_name"), str)
+            or not isinstance(release.get("draft"), bool)
+            or not isinstance(release.get("prerelease"), bool)):
+        raise ValueError("Некорректные данные выпуска GitHub.")
     tag = release["tag_name"]
     if release["draft"] or release["prerelease"] or version_tuple(tag) <= version_tuple(current):
         return None
     url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{asset_name}"
-    for asset in release["assets"]:
-        if asset["name"] == asset_name and asset["browser_download_url"] == url:
-            digest = asset.get("digest") or ""
-            if re.fullmatch(r"sha256:[0-9a-f]{64}", digest) and 0 < asset["size"] <= 256 * 1024 ** 2:
-                return tag, url, digest[7:], asset["size"]
-    raise ValueError("В выпуске нет официального Setup с контрольной суммой.")
+    assets = release.get("assets")
+    if not isinstance(assets, list):
+        raise ValueError("Нет списка файлов выпуска GitHub.")
+    for asset in assets:
+        if not isinstance(asset, dict) or asset.get("name") != asset_name:
+            continue
+        digest, size = asset.get("digest"), asset.get("size")
+        if (asset.get("browser_download_url") == url and isinstance(digest, str)
+                and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+                and type(size) is int and 0 < size <= 256 * 1024 ** 2):
+            return tag, url, digest[7:], size
+    raise ValueError(f"В выпуске нет проверенного файла {asset_name} с контрольной суммой.")
 
 
 def clear_downloads():

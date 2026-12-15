@@ -32,6 +32,22 @@ class ServerFilesTest(unittest.TestCase):
         replacement.start()
         self.addCleanup(replacement.stop)
 
+    def test_truncated_staging_never_replaces_config(self):
+        self.client.truncate = True
+        with self.assertRaises(OSError):
+            self.files.save("servertest.ini", Snapshot(self.original, self.mode), b"Mods=B;A\n")
+        self.assertEqual(self.client.contents, {self.target: self.original})
+
+    def test_create_profile_via_sftp(self):
+        from mc_client.server_profiles import prepare, commit
+        data = b"Public=true\nMods=B;A\nWorkshopItems=34;12"
+        self.client.contents[self.target] = data
+        plan = prepare(self.files, "create_profile", "Zomdberb", "servertest.ini")
+        commit(self.files, plan)
+        self.assertEqual(self.client.contents[self.target], data)
+        self.assertIn(b"Public=false", self.client.contents["/home/Zomboid/Server/Zomdberb.ini"])
+        self.assertIn(b"Mods=B;A\nWorkshopItems=34;12", plan.data)
+
     def test_conflict_after_upload_keeps_server_version_and_removes_staging_file(self):
         self.client.change_during_upload = b"max-players=18\n"
 
@@ -94,6 +110,10 @@ class MemorySftp:
         self.modes = {path: mode}
         self.change_during_upload = None
 
+    def listdir_iter(self, path, *, read_aheads):
+        for name in self.contents:
+            yield SimpleNamespace(filename=name.rsplit("/", 1)[1], st_mode=self.modes[name])
+
     def normalize(self, path):
         return "/home"
 
@@ -114,7 +134,7 @@ class MemorySftp:
             self.contents[path] = b""
             with io.BytesIO() as pending:
                 yield pending
-                self.contents[path] = pending.getvalue()
+                self.contents[path] = pending.getvalue()[:1] if getattr(self, "truncate", False) else pending.getvalue()
             if self.change_during_upload is not None:
                 self.contents[self.target] = self.change_during_upload
 

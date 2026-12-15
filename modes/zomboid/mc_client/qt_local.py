@@ -122,7 +122,7 @@ class LocalConnection(QObject):
         )
         w.ssh_status.setText(f"● {self.profile.selected or 'servertest'} · {state}")
         w.ssh_status.setToolTip(self.profile.install or "Укажите каталог установки")
-        w.connection_button.setEnabled(self.idle())
+        w.connection_button.setEnabled(self.idle() and not w.files.saving())
         w.send.setEnabled(available)
         w.command.setEnabled(available)
         w.set_quick_available(available)

@@ -11,7 +11,11 @@ from .assistant_mods import entries, inspect, read_metadata, version
 from .local_files import LocalFilesystem
 from .workshop_install import workshop_locations
 
-LAUNCHERS = ("StartServer64.bat", "StartServer32.bat") if os.name == "nt" else ("start-server.sh", "start.sh")
+LAUNCHERS = (
+    ("StartServer64.bat", "StartServer32.bat", "ProjectZomboidServer.bat")
+    if os.name == "nt"
+    else ("start-server.sh", "start.sh")
+)
 
 
 def launcher(root):
@@ -35,7 +39,11 @@ def installations(home, libraries):
     for lib in libraries:
         candidates.extend(
             lib / "common" / name
-            for name in ("Project Zomboid Dedicated Server", "ProjectZomboidDedicatedServer")
+            for name in (
+                "Project Zomboid Dedicated Server",
+                "ProjectZomboidDedicatedServer",
+                "ProjectZomboid",
+            )
         )
     return list(dict.fromkeys(p.resolve() for p in candidates if launcher(p)))
 
@@ -172,7 +180,12 @@ def inventory(files):
         if install:
             paths.append(posix.join(install, "steamapps/workshop/content/108600"))
         if local_mode:
-            if install and Path(install).parent.name.lower() == "common":
+            if (
+                install
+                and not p.loopback
+                and not (Path(install) / "ProjectZomboidServer.bat").exists()
+                and Path(install).parent.name.lower() == "common"
+            ):
                 paths.append(Path(install).parents[1] / "workshop/content/108600")
             merge(result, cache(build, paths))
         else:

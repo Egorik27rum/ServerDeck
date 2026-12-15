@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFileDialog, QFormLayout, QLabel,
+    QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QLabel,
     QLineEdit, QMessageBox, QPushButton, QSpinBox,
 )
 
@@ -88,6 +88,9 @@ QComboBox QAbstractItemView {
                 field.setText(getattr(profile, key))
             self.paths[key] = field
             self.form.addRow(label, field)
+        self.loopback = QCheckBox("Только 127.0.0.1 · NoSteam")
+        self.loopback.setChecked(bool(profile and profile.loopback))
+        self.form.addRow(self.loopback)
         self.folder_browse = QPushButton("Выбрать каталог")
         self.folder_browse.clicked.connect(self.choose_folder)
         self.form.addRow(self.folder_browse)
@@ -134,16 +137,17 @@ QComboBox QAbstractItemView {
         local = self.mode.currentIndex() == 2
         for field in (self.host, self.port, self.identity, self.key_browse, self.game):
             self.form.setRowVisible(field, not local)
+        self.form.setRowVisible(self.loopback, local)
         self.form.setRowVisible(self.folder_browse, local)
         self.form.setRowVisible(self.paths["install"], local)
         if local:
             self.directory.setPlaceholderText(str(Path.home() / "Zomboid" / "Server"))
             self.help.setText("Выберите каталог с INI и SandboxVars. "
-                              "Для запуска нужен StartServer64.bat или start-server.sh.")
-            self.submit.setText("Подключить локальные файлы")
+                              "Запуск через Dedicated Server или ProjectZomboidServer.bat.")
+            self.submit.setText("Подключить локальный сервер")
             return
         self.host.setPlaceholderText("pz-termux" if self.mode.currentIndex() == 0 else "admin@server.example.org")
-        self.directory.setPlaceholderText("/абсолютный/путь/к/pz-server")
+        self.directory.setPlaceholderText("Автопоиск в HOME или абсолютный путь к серверу")
         self.help.setText(
             "Настройте OpenSSH и проверьте отпечаток ключа при первом входе. "
             "Поместите serverctl.sh и нативный start.sh в каталог сервера Build 42. "
@@ -168,7 +172,7 @@ QComboBox QAbstractItemView {
             if self.original and self.directory.text().strip() == self.original.directory and self.host.text().strip() == self.original.host:
                 paths["selected"] = self.original.selected
             if self.mode.currentIndex() == 2:
-                profile = Profile("local", self.directory.text().strip() or str(Path.home()/"Zomboid"/"Server"), "", **paths)
+                profile = Profile("local", self.directory.text().strip() or str(Path.home()/"Zomboid"/"Server"), "", loopback=self.loopback.isChecked(), **paths)
                 self.work(lambda: local(profile), self.finish)
                 return
             profile = Profile("remote", self.directory.text().strip() or "/", self.game.text().strip(),

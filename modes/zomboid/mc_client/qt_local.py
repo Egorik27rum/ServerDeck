@@ -8,7 +8,7 @@ from pathlib import Path
 
 import psutil
 from PySide6.QtCore import QLockFile, QObject, QProcess, QTimer
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox, QInputDialog, QLineEdit
 
 from .environment import launcher
 from .host_tools import host_command
@@ -22,6 +22,18 @@ def launch(profile):
     script = launcher(root)
     if not script:
         raise ValueError("Не найден скрипт запуска в " + str(root))
+    with script.open("rb") as stream:
+        body = stream.read(1024 * 1024)
+    bundled = script.name == "ProjectZomboidServer.bat"
+    if (
+        os.name == "nt"
+        and not bundled
+        and b"%*" not in body
+        and not all(s in body for s in (b"%1", b"%2", b"%3"))
+    ):
+        raise ValueError("Скрипт должен передавать параметры запуска через %*.")
+    if os.name != "nt" and b"$@" not in body:
+        raise ValueError('Скрипт должен передавать параметры запуска через "$@".')
     name = profile_name(profile.selected or "servertest")
     data = Path(profile.data).resolve(strict=True)
     config = Path(profile.directory).resolve(strict=True)
@@ -33,11 +45,38 @@ def launch(profile):
     for proc in psutil.process_iter(["name"]):
         if (proc.info["name"] or "").lower().startswith(("java", "projectzomboid")):
             try:
+                if bundled and proc.name().lower().startswith("projectzomboid"):
+                    continue
                 if Path(proc.cwd()).resolve() == root:
                     raise ValueError(f"В каталоге уже работает процесс PID {proc.pid}.")
             except psutil.Error:
                 continue
     args = ["-servername", name, "-cachedir=" + str(data)]
+    if profile.loopback:
+        args += ["-nosteam", "-ip", "127.0.0.1"]
+    if bundled:
+        # The Steam client batch file runs GameServer without forwarding %* and ends in PAUSE.
+        java = root / "jre64/bin/java.exe"
+        if (
+            not java.is_file()
+            or not (root / "projectzomboid.jar").is_file()
+            or b"zombie.network.GameServer" not in body
+        ):
+            raise ValueError("Установка не содержит Java или GameServer.")
+        return [
+            str(java),
+            "--enable-native-access=ALL-UNNAMED",
+            "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
+            "-XX:+UseZGC",
+            "-XX:-CreateCoredumpOnCrash",
+            "-XX:-OmitStackTraceInFastThrow",
+            "-Xmx3072m",
+            "-Djava.library.path=./natives/;./natives/win64/;./",
+            "-cp",
+            "./;projectzomboid.jar",
+            "zombie.network.GameServer",
+            *args,
+        ]
     if os.name == "nt":
         if re.search(r'[&|<>^%!"()\r\n]', str(data)):
             raise ValueError("Путь данных содержит специальные символы cmd.exe.")
@@ -52,6 +91,7 @@ class LocalConnection(QObject):
         self.profile = profile
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.log_prefix = ""
+        self.prompt_tail = ""
         self.stopping = None
         self.pending = self.lock = None
         self.worker = ThreadPoolExecutor(max_workers=1)
@@ -116,11 +156,12 @@ class LocalConnection(QObject):
         try:
             program, *args = job.result()
             root = self.profile.install
-            self.lock = QLockFile(str(Path(root) / ".serverdeck.lock"))
+            self.lock = QLockFile(str(Path(self.profile.data) / ".serverdeck.lock"))
             self.lock.setStaleLockTime(0)
             if not self.lock.tryLock(0):
                 raise ValueError("Установка занята другим клиентом или нет прав на запись.")
             self.decoder.reset()
+            self.prompt_tail = ""
             self.process.setWorkingDirectory(root)
             self.notice(" ".join([program, *args]))
             self.process.start(program, args)
@@ -148,6 +189,28 @@ class LocalConnection(QObject):
         text = self.decoder.decode(bytes(self.process.readAllStandardOutput()), final=final)
         if text:
             self.log_prefix = self.window.append_server_log(text, self.log_prefix)
+            self.prompt_tail = (self.prompt_tail + text)[-512:]
+            if not final and re.search(
+                r"> (Enter new administrator password|Confirm the password):\s*$", self.prompt_tail
+            ):
+                confirm = "Confirm the password" in self.prompt_tail.split(">")[-1]
+                self.prompt_tail = ""
+                QTimer.singleShot(0, self, lambda: self.password(confirm))
+
+    def password(self, confirm):
+        if self.idle() or self.stopping:
+            return
+        value, ok = QInputDialog.getText(
+            self.window,
+            "Project Zomboid",
+            "Повторите пароль" if confirm else "Новый пароль администратора",
+            QLineEdit.EchoMode.Password,
+        )
+        if ok and value and not self.idle() and not self.stopping:
+            self.process.write((value + "\n").encode())
+        elif not self.idle():
+            self.notice("Ввод пароля отменён. Закрываю канал ввода.")
+            self.process.closeWriteChannel()
 
     def finished(self, code, status):
         self.read_log(True)

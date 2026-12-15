@@ -5,6 +5,8 @@ from collections import Counter
 from dataclasses import dataclass
 from uuid import uuid4
 
+from .assistant_mods import version
+
 KEYS = ("Mods", "WorkshopItems", "Map")
 
 
@@ -67,6 +69,9 @@ def change(values, name, fields, enable, build):
     if not enable:
         mods[:] = [v for v in mods if v.lstrip("\\") != name]
         return
+    lower, upper = version(fields.get("versionMin", "")), version(fields.get("versionMax", ""))
+    if version(build) and ((lower and version(build) < lower) or (upper and version(build) > upper)):
+        raise ValueError(f"{name} несовместим с PZ {build}")
     if name not in identifiers(values):
         prefix = "\\" if any(v.startswith("\\") for v in mods) else ""
         mods.append(prefix + name)
@@ -76,7 +81,9 @@ def change(values, name, fields, enable, build):
     for folder in fields.get("_maps", []):
         if any(c in folder for c in ";\r\n"):
             raise ValueError("Недопустимое имя карты")
-        maps = values.setdefault("Map", ["Muldraugh, KY"])
+        maps = values.setdefault("Map", [])
+        if not maps:
+            maps.append("Muldraugh, KY")
         if folder not in maps:
             maps.insert(maps.index("Muldraugh, KY") if "Muldraugh, KY" in maps else len(maps), folder)
 

@@ -49,10 +49,13 @@ def inspect(fs, root, *, mods=None, build="", item="", first=False):
         if folder.startswith(".serverdeck-"):
             continue
         directory = posixpath.join(mods, folder)
-        variants = [name for name in entries(fs, directory) if version(name)]
+        branches = entries(fs, directory)
+        variants = [name for name in branches if version(name)]
         if build:
             variants = [name for name in variants if version(name) <= version(build)]
         for variant in [*sorted(variants, key=version, reverse=True), "common", ""]:
+            if variant and variant not in branches:
+                continue
             path = posixpath.join(directory, variant, "mod.info")
             fields = {}
             for line in read_metadata(fs, path, 65536).splitlines():
@@ -65,6 +68,8 @@ def inspect(fs, root, *, mods=None, build="", item="", first=False):
                 fields["_item"] = item
                 fields["_maps"] = []
                 for branch in dict.fromkeys((variant, "common", "")):
+                    if branch and branch not in branches:
+                        continue
                     base = posixpath.join(directory, branch, "media/maps")
                     for name in entries(fs, base):
                         if read_metadata(fs, posixpath.join(base, name, "map.info"), 65536):

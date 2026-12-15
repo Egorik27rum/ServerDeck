@@ -325,6 +325,9 @@ class ServerFiles:
                 with sftp.open(backup, "wx") as copy:
                     sftp.chmod(backup, 0o600)
                     copy.write(expected.data)
+                verified = self.snapshot(sftp, backup)
+                if verified is None or verified.data != expected.data:
+                    raise ValueError("Не удалось проверить резервную копию. Сохранение отменено.")
             mode = stat.S_IMODE(expected.mode) if expected is not None else 0o600
             temporary = posixpath.join(posixpath.dirname(remote), ".mc-client-" + uuid4().hex)
             created = False

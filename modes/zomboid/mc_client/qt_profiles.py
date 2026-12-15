@@ -54,7 +54,7 @@ class Manager(QDialog):
         self.layout_box.addLayout(row)
         self.names = QComboBox()
         row.addWidget(self.names)
-        self.names.activated.connect(lambda: self.load(self.names.currentText()))
+        self.names.activated.connect(self.switch)
         for label, func in (
             ("Для запуска", self.select),
             ("Создать", self.create),
@@ -78,6 +78,7 @@ class Manager(QDialog):
             self.layout_box.addLayout(row)
             row.addWidget(QLabel(key))
             field = self.fields[key] = QLineEdit()
+            field.setMaxLength(2 * 1024**2)
             row.addWidget(field)
             field.editingFinished.connect(self.render)
         self.notes = QPlainTextEdit(readOnly=True, maximumHeight=110)
@@ -89,7 +90,7 @@ class Manager(QDialog):
             ("Сохранить INI", self.save),
             ("Установить по INI", self.download),
             ("Обновить мод", lambda: self.download(True)),
-            ("Перечитать", self.refresh),
+            ("Перечитать", lambda: self.discard() and self.refresh(self.names.currentText())),
         ):
             self.button(row, label, func)
         self.refresh()
@@ -100,6 +101,7 @@ class Manager(QDialog):
         button.clicked.connect(lambda: func())
 
     def work(self, job, done):
+        self.info.setText("Выполняется операция. Дождитесь окончания…")
         self.setEnabled(False)
         self.pending = self.worker.submit(job), done
         self.timer.start()
@@ -113,10 +115,30 @@ class Manager(QDialog):
             try:
                 done(future.result())
             except Exception as error:
+                self.info.setText("Ошибка операции")
                 QMessageBox.warning(self, "Project Zomboid", str(error) or type(error).__name__)
 
+    def discard(self):
+        if not self.doc or self.values() == self.original:
+            return True
+        return (
+            QMessageBox.question(
+                self,
+                "Профиль",
+                "Отменить несохранённые изменения списка?",
+                defaultButton=QMessageBox.StandardButton.No,
+            )
+            == QMessageBox.StandardButton.Yes
+        )
+
+    def switch(self):
+        if self.discard():
+            self.load(self.names.currentText())
+        else:
+            self.names.setCurrentText(self.doc.filename)
+
     def reject(self):
-        if not self.pending:
+        if not self.pending and self.discard():
             self.worker.shutdown(wait=False)
             super().reject()
 
@@ -150,6 +172,7 @@ class Manager(QDialog):
     def display(self, doc):
         values = pz.options(doc.text.text)
         self.doc = doc
+        self.original = {key: values.get(key, []) for key in pz.KEYS}
         self.fill(values)
 
     def fill(self, values):
@@ -195,6 +218,14 @@ class Manager(QDialog):
             "При отключении проверьте общие карты и WorkshopItems."
         )
         notes = list(pz.issues(values, self.inventory))
+        for name in ids:
+            if name not in self.inventory and name in self.cache:
+                for _, fields in self.cache[name]:
+                    for dep in fields.get("require", "").split(","):
+                        if dep.strip() and dep.strip().lstrip("\\") not in ids:
+                            notes.append(f"{name} · требуется {dep}")
+        if not any(f.get("_item") for variants in self.inventory.values() for _, f in variants):
+            notes.append("На сервере нет файлов Workshop. Для NoSteam используйте «Установить по INI».")
         if not self.cache:
             notes.append("Workshop на ПК не найден. Проверьте библиотеки Steam или SteamCMD.")
         self.notes.setPlainText("\n".join(notes) or "Ошибок списка не обнаружено.")
@@ -241,7 +272,7 @@ class Manager(QDialog):
             self.work(lambda: self.doc.save(self.files, values), lambda _: self.load(self.doc.filename))
 
     def create(self, copy=False):
-        if copy and not self.doc:
+        if not self.discard() or (copy and not self.doc):
             return
         name, ok = QInputDialog.getText(self, "Профиль", "Новое имя")
         if ok:
@@ -253,6 +284,7 @@ class Manager(QDialog):
     def remove(self):
         if (
             self.doc
+            and self.discard()
             and self.stopped()
             and QMessageBox.question(
                 self,
@@ -276,24 +308,31 @@ class Manager(QDialog):
                 )
 
     def restore(self):
-        if self.doc:
-            choices = [
-                n for n in self.all_names if n.startswith(self.doc.filename + ".") and n.endswith(".bak")
-            ]
-            if choices:
-                name, ok = QInputDialog.getItem(
-                    self, "Восстановить весь INI", "Копия", choices, editable=False
-                )
-                if ok:
-                    self.work(
-                        lambda: self.files.save(
-                            self.doc.filename, self.doc.snapshot, self.files.read(name)[0].data
-                        ),
-                        lambda _: self.load(self.doc.filename),
-                    )
+        if not self.discard() or not self.stopped():
+            return
+        import re
+
+        choices = [n for n in self.all_names if re.fullmatch(r".+\.ini\.[a-f0-9]{12}\.bak", n)]
+        if not choices:
+            QMessageBox.information(self, "Откат", "Резервных копий INI пока нет.")
+            return
+        name, ok = QInputDialog.getItem(self, "Восстановить весь INI", "Копия", choices, editable=False)
+        if ok:
+            target = name.rsplit(".", 2)[0]
+            if target in self.all_names and (not self.doc or target != self.doc.filename):
+                QMessageBox.warning(self, "Откат", "Сначала откройте профиль " + target)
+                return
+            expected = self.doc.snapshot if self.doc and self.doc.filename == target else None
+            self.work(
+                lambda: self.files.save(target, expected, self.files.read(name)[0].data),
+                lambda _: self.refresh(target),
+            )
 
     def download(self, update=False):
         if not self.doc or not self.stopped():
+            return
+        if self.values() != self.original:
+            QMessageBox.warning(self, "Workshop", "Сначала сохраните изменения INI.")
             return
         item = self.tree.currentItem()
         if update and not item:

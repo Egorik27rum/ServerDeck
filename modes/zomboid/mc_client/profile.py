@@ -23,6 +23,7 @@ class Profile:
     workshop: str = ""
     extra: str = ""
     selected: str = ""
+    loopback: bool = False
 
     def __post_init__(self):
         if self.mode not in {"local", "remote"} or not self.directory:

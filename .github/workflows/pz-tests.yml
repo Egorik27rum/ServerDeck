@@ -25,3 +25,5 @@ jobs:
       - run: python -m pip install -r modes/zomboid/requirements-qt.txt
       - run: python -m unittest discover -s tests -v
         working-directory: modes/zomboid
+      - run: python -m unittest discover -s tests -v
+        working-directory: modes/minecraft

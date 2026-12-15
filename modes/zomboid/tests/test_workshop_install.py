@@ -45,6 +45,17 @@ class WorkshopInstallTest(unittest.TestCase):
         self.assertEqual(self.ini.read_bytes(), plan.snapshot.data)
         self.assertEqual(read_plan(self.files, "servertest.ini").missing, ())
 
+    def test_update_preserves_previous_version(self):
+        plan = read_plan(self.files, "servertest.ini")
+        with patch("mc_client.workshop_install.workshop_locations", return_value=[self.cache]):
+            install(self.files, plan, Event())
+            (self.source / "example.txt").write_text("new")
+            install(self.files, plan, Event(), update=True)
+        self.assertEqual((self.mods / "DemoFolder/42/example.txt").read_text(),"new")
+        backup, = self.mods.glob(".serverdeck-backup-*")
+        self.assertEqual((backup / "42/example.txt").read_text(),"sample")
+        self.assertEqual(len(self.files.mod_manifests()[1]["Demo"]),1)
+
     def test_install_uses_zomboid_parent_in_sftp_transport(self):
         class FakeSftp(LocalFilesystem):
             def normalize(self, path):

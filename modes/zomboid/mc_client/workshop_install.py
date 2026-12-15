@@ -15,7 +15,7 @@ from .assistant_mods import version
 from .host_tools import host_command
 
 APP_ID = "108600"
-INI_NAME = re.compile(r"[A-Za-z0-9_-]+\.ini", re.IGNORECASE)
+INI_NAME = re.compile(r"[\w .-]+\.ini", re.IGNORECASE)
 WORKSHOP_ID = re.compile(r"[1-9][0-9]{0,19}")
 INSTALL = re.compile(r"^(?:пожалуйста[, ]+)?(?:(?:прочитай|read)\s+`?[a-z0-9_-]+\.ini`?\s+(?:и|and)\s+)?"
                      r"(?:установи(?:те)?\s+моды|install\s+(?:the\s+)?mods)\b", re.IGNORECASE)
@@ -61,6 +61,8 @@ def read_plan(files, filename):
             options[key] = tuple(dict.fromkeys(item.strip() for item in value.split(";") if item.strip()))
     packages = options.get("WorkshopItems", ())
     mods = tuple(dict.fromkeys(name.lstrip("\\") for name in options.get("Mods", ())))
+    if any("{" in name or "}" in name for name in mods):
+        raise ValueError("Исправьте Mods: нужны Mod ID через ; без фигурных скобок.")
     if not mods:
         raise ValueError(f"В {filename} поле Mods пустое.")
     if len(packages) > 200 or any(not WORKSHOP_ID.fullmatch(item) or int(item) >= 2**64 for item in packages):
@@ -144,9 +146,11 @@ def regular_directory(path):
 def mod_fields(folder, build):
     variants = [path for path in folder.iterdir() if regular_directory(path) and version(path.name)
                 and (not build or version(path.name) <= version(build))]
-    for path in [*sorted(variants, key=lambda path: version(path.name), reverse=True), folder]:
+    for path in [*sorted(variants, key=lambda path: version(path.name), reverse=True), folder / "common", folder]:
+        if not regular_directory(path):
+            continue
         manifest = path / "mod.info"
-        if not manifest.is_file() or manifest.is_symlink() or manifest.stat().st_size > 8192:
+        if not manifest.is_file() or manifest.is_symlink() or manifest.stat().st_size > 65536:
             continue
         result = {}
         for line in manifest.read_text(encoding="utf-8-sig", errors="replace").splitlines():
@@ -212,11 +216,14 @@ def stage_tree(fs, source, target, cancel, created, budget):
             raise ValueError("Пакет мода содержит специальный файл.")
 
 
-def install(files, plan, cancel):
+def install(files, plan, cancel, *, update=False):
     with TemporaryDirectory(prefix="serverdeck-workshop-") as directory:
         sources = source_packages(plan.packages, Path(directory), cancel)
         folders = selected_folders(plan, sources)
         staged = {}
+        previous = {}
+        if update:
+            _, current = files.mod_manifests()
         installed = []
         budget = [4 * 1024**3]
         with files.open_mods() as (fs, target):
@@ -228,7 +235,13 @@ def install(files, plan, cancel):
                     except FileNotFoundError:
                         pass
                     else:
-                        raise ValueError(f"Папка {folder.name} уже существует. Проверьте её содержимое.")
+                        if update:
+                            matches = current.get(identifier, [])
+                            if len(matches) != 1 or matches[0][1]["_folder"] != destination:
+                                raise ValueError("Можно обновить только уникальный мод в пользовательском mods.")
+                            previous[identifier] = destination
+                        else:
+                            raise ValueError(f"Папка {folder.name} уже существует. Проверьте её содержимое.")
                     temporary = posixpath.join(target, ".serverdeck-mod-" + uuid4().hex)
                     created = []
                     staged[identifier] = temporary, destination, created
@@ -238,7 +251,18 @@ def install(files, plan, cancel):
                 for identifier, (temporary, destination, created) in staged.items():
                     if cancel.is_set():
                         raise ValueError("Установка отменена.")
-                    fs.rename(temporary, destination)
+                    if identifier in previous:
+                        backup = posixpath.join(target, ".serverdeck-backup-" + uuid4().hex)
+                        fs.rename(destination, backup)
+                        try:
+                            fs.rename(temporary, destination)
+                        except Exception:
+                            fs.rename(backup, destination)
+                            raise
+                    elif update:
+                        raise ValueError("Каталог мода изменился, перечитайте список.")
+                    else:
+                        fs.rename(temporary, destination)
                     created.clear()
                     installed.append(identifier)
             except (OSError, ValueError) as error:

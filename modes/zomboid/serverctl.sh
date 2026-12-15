@@ -30,11 +30,18 @@ start() {
     fi
     if unmanaged; then fail 'Java is already running outside the managed tmux session'; fi
     [[ -r start.sh ]] || fail 'start.sh is missing or unreadable'
+    # Multiple command arguments tell tmux to execute directly, without a login shell.
+    local -a args=()
+    if [[ -n ${PZ_PROFILE:-} ]]; then
+        [[ $PZ_PROFILE =~ ^[[:alnum:]_.\ -]+$ && $PZ_PROFILE != .* ]] || fail 'Invalid profile'
+        [[ -f "${PZ_DATA:-$HOME/Zomboid}/Server/$PZ_PROFILE.ini" ]] || fail 'Profile not found'
+        args+=(-servername "$PZ_PROFILE")
+    fi
+    if [[ -n ${PZ_DATA:-} ]]; then args+=("-cachedir=$PZ_DATA"); fi
     if command -v termux-wake-lock >/dev/null; then
         termux-wake-lock || fail 'Could not acquire the Termux wake lock'
     fi
-    # Multiple command arguments tell tmux to execute directly, without a login shell.
-    tm new-session -d -s "$session" -c "$PWD" "$(command -v bash)" ./start.sh 9>&-
+    tm new-session -d -s "$session" -c "$PWD" "$(command -v bash)" ./start.sh "${args[@]}" 9>&-
     echo 'launch requested'
 }
 
@@ -70,7 +77,7 @@ stop() {
 
 follow_logs() (
     command -v tail >/dev/null || fail 'tail is missing from PATH'
-    tail -n 100 -F -- "$HOME/Zomboid/server-console.txt" &
+    tail -n 100 -F -- "${PZ_DATA:-$HOME/Zomboid}/server-console.txt" &
     tail_pid=$!
     # SSH stdin stays open for the life of the log subscription.
     trap 'kill "$tail_pid" 2>/dev/null || true; wait "$tail_pid" 2>/dev/null || true' EXIT
@@ -93,7 +100,7 @@ case "$1" in
         ;;
     logs)
         # Follow the name so reconnects and PZ log rotation work.
-        exec tail -n 100 -F -- "$HOME/Zomboid/server-console.txt"
+        exec tail -n 100 -F -- "${PZ_DATA:-$HOME/Zomboid}/server-console.txt"
         ;;
     logs-live)
         follow_logs

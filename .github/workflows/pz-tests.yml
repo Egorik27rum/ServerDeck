@@ -1,0 +1,27 @@
+name: Project Zomboid integration
+on:
+  push:
+    paths:
+      - 'modes/zomboid/**'
+      - '.github/workflows/pz-tests.yml'
+  pull_request:
+    paths:
+      - 'modes/zomboid/**'
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update -qq && sudo apt-get install -y libegl1 libxkbcommon0
+      - run: python -m pip install -r modes/zomboid/requirements-qt.txt
+      - run: python -m unittest discover -s tests -v
+        working-directory: modes/zomboid

@@ -17,11 +17,25 @@ class Profile:
     port: int | None = None
     identity: str = ""
 
+    install: str = ""
+    data: str = ""
+    config: str = ""
+    workshop: str = ""
+    extra: str = ""
+    selected: str = ""
+
     def __post_init__(self):
         if self.mode not in {"local", "remote"} or not self.directory:
             raise ValueError("Укажите каталог и игровой адрес.")
         if any(ord(char) < 32 for char in self.directory):
             raise ValueError("Недопустимый символ в каталоге.")
+        from .pz import profile_name
+        if self.selected:
+            profile_name(self.selected)
+        for path in (self.install, self.data, self.config, *self.workshop.split(";"), *self.extra.split(";")):
+            if path and (any(ord(c) < 32 for c in path) or ".." in path.replace("\\", "/").split("/")
+                         or not (Path(path).is_absolute() if self.mode == "local" else path.startswith("/"))):
+                raise ValueError(f"Укажите абсолютный путь без ..: {path}")
         if self.mode == "local":
             if not Path(self.directory).is_absolute():
                 raise ValueError("Укажите абсолютный путь к локальным файлам конфигурации.")

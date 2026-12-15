@@ -39,12 +39,19 @@ class ServerFilesTest(unittest.TestCase):
             self.files.save("servertest.ini", Snapshot(self.original, self.mode), b"max-players=16\n")
 
         self.assertEqual(raised.exception.snapshot.data, b"max-players=18\n")
+        self.check_backup()
         self.assertEqual(self.client.contents, {self.target: b"max-players=18\n"})
+
+    def check_backup(self):
+        backup, = [name for name in self.client.contents if name.endswith(".bak")]
+        self.assertEqual(self.client.contents.pop(backup), self.original)
+        self.assertEqual(stat.S_IMODE(self.client.modes[backup]), 0o600)
 
     def test_save_uses_atomic_replace_and_preserves_mode(self):
         saved = self.files.save("servertest.ini", Snapshot(self.original, self.mode), b"x=1\n")
 
         self.assertEqual(saved, Snapshot(b"x=1\n", self.mode))
+        self.check_backup()
         self.assertEqual(self.client.contents, {self.target: b"x=1\n"})
         self.assertEqual(self.client.modes[self.target], self.mode)
 

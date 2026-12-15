@@ -183,6 +183,10 @@ class MainWindow(QMainWindow):
         dialog = Setup(self, self.profile)
         if not dialog.exec():
             return
+        if self.connection:
+            self.connection.close()
+            self.connection.deleteLater()
+            self.connection = None
         self.profile = dialog.profile
         self.host = self.profile.host
         if self.profile.mode == "local":
@@ -195,23 +199,33 @@ class MainWindow(QMainWindow):
     def attach_local(self, profile):
         from .local_files import LocalFiles
 
-        self.disable_console_commands()
+        from .qt_local import LocalConnection
+        from .environment import local
+        problem = ""
+        try:
+            profile = local(profile)
+        except (OSError, ValueError) as error:
+            problem = str(error)
+        self.profile = profile
+        self.connection = LocalConnection(self, profile)
         self.connection_button.setText("Настроить")
         if not self.property("localSettingsConnected"):
             self.connection_button.clicked.connect(self.configure_profile)
             self.setProperty("localSettingsConnected", True)
-        self.ssh_status.setText("●  Локальные файлы")
+        self.connection.update_controls()
         self.ssh_status.setStyleSheet("color: #d0b1fa")
-        self.ssh_status.setToolTip(profile.directory)
+        self.ssh_status.setToolTip(profile.install or profile.directory)
         self.output.clear()
         try:
-            files = LocalFiles(profile.directory)
+            files = LocalFiles(profile.directory, profile)
         except (OSError, ValueError) as error:
             self.files.attach(None)
             self.files.set_status("Ошибка", str(error))
         else:
             self.files.attach(files.session, files=files)
             self.output.setPlainText(files.log_tail())
+        if problem:
+            self.connection.notice(problem)
 
     def install_shortcuts(self):
         self.text_search.bind(self, self.find_text)
@@ -283,6 +297,11 @@ class MainWindow(QMainWindow):
         self.update_button.setToolTip("Проверить обновления")
         self.update_check = UpdateCheck(self, self.update_button)
         row.addWidget(self.update_button)
+        if not self.demo:
+            from .qt_profiles import manage
+            profiles = button("Моды и профили")
+            profiles.clicked.connect(lambda: manage(self))
+            row.addWidget(profiles)
         self.connection_button = button("Подключить")
         row.addWidget(self.connection_button)
         self.game_button = button("Выбрать игру")

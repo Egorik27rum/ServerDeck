@@ -105,6 +105,7 @@ class Connection(QObject):
             self.update_controls()
             return
         self.disconnect()
+        session.profile = self.profile
         self.session = session
         self.host = host
         self.window.host = host

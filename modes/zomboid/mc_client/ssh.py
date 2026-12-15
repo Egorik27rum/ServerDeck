@@ -75,7 +75,20 @@ class SshSession:
         args = ssh_args(self.host, action)
         if self.directory is not None:
             script = shlex.quote(self.directory.rstrip("/") + "/serverctl.sh")
-            args = self.options() + [self.host, f"bash {script} {action}"]
+            profile = getattr(self, "profile", None)
+            prefix = ""
+            if profile and profile.selected and action in ("start", "restart"):
+                from .pz import profile_name
+                profile_name(profile.selected)
+                if profile.config and profile.data and profile.config != profile.data.rstrip("/") + "/Server":
+                    raise ValueError("Запуск требует соответствия каталога INI пути данных/Server.")
+                prefix = "PZ_PROFILE=" + shlex.quote(profile.selected) + " "
+            if profile and profile.data:
+                prefix += "PZ_DATA=" + shlex.quote(profile.data) + " "
+            guard = ""
+            if profile and profile.selected and action in ("start","restart"):
+                guard = f"grep -q PZ_PROFILE -- {script} || {{ echo 'Обновите serverctl.sh' >&2; exit 1; }}; "
+            args = self.options() + [self.host, f"{guard}{prefix}bash {script} {action}"]
         elif self.port is not None or self.identity:
             args = self.options() + args[-2:]
         with self.open_process(args, stdin=stdin, stderr=stderr) as child:

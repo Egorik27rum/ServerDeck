@@ -11,11 +11,11 @@ from .sftp_files import ServerFiles
 class LocalFiles(ServerFiles):
     transport = "Файлы"
 
-    def __init__(self, directory):
+    def __init__(self, directory, profile=None):
         root = Path(directory).resolve(strict=True)
         self.root = root
         self.name = root.name
-        super().__init__(SimpleNamespace(host=str(root), directory=root.as_posix()))
+        super().__init__(SimpleNamespace(profile=profile, host=str(root), directory=root.as_posix()))
 
     def open_files(self, **options):
         return nullcontext(LocalFilesystem(self.root))
@@ -24,6 +24,8 @@ class LocalFiles(ServerFiles):
         return self.root.as_posix()
 
     def mod_root(self):
+        if self.session.profile and self.session.profile.data:
+            return Path(self.session.profile.data).resolve(strict=True)
         if self.root.name.casefold() == "server" and self.root.parent.name.casefold() == "zomboid":
             return self.root.parent
         return self.root
@@ -32,6 +34,8 @@ class LocalFiles(ServerFiles):
         return LocalFiles(self.mod_root())
 
     def mod_manifests(self):
+        if self.session.profile:
+            return super().mod_manifests()
         from .assistant_mods import inspect
 
         root = self.mod_root()
@@ -47,7 +51,7 @@ class LocalFiles(ServerFiles):
         yield LocalFilesystem(root), destination.as_posix()
 
     def log_tail(self):
-        path = self.root / "server-console.txt"
+        path = self.mod_root() / "server-console.txt"
         if self.root.name.casefold() == "server" and not path.exists():
             path = self.root.parent / "server-console.txt"
         try:
@@ -66,6 +70,9 @@ class LocalFilesystem:
 
     def path(self, value):
         path = Path(value)
+        if os.name == "nt" and any(":" in part or part.endswith((" ", "."))
+                                  or getattr(os.path, "isreserved", lambda p: Path(p).is_reserved())(part) for part in path.parts[1:]):
+            raise ValueError("Недопустимый путь Windows.")
         if not path.resolve().is_relative_to(self.root):
             raise ValueError("Путь выходит за пределы каталога сервера.")
         return path

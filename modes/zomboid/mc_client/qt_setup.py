@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
 )
 
 from .profile import Profile, save_profile
-from .local_files import LocalFiles
 from .sftp_files import ServerFiles
 from .ssh import SshSession
 from .qt_style import STYLE
@@ -21,10 +20,17 @@ def check_remote(profile):
     session = SshSession(profile.host, port=profile.port, directory=profile.directory,
                          identity=profile.identity)
     try:
-        ServerFiles(session).list("")
+        from .environment import remote
+        files = ServerFiles(session)
+        with files.open_files() as fs:
+            profile = remote(fs, profile)
+        session.directory = profile.directory
+        session.profile = profile
+        files.list("")
         session.send("status")
+        return profile
     except FileNotFoundError as error:
-        raise RuntimeError("Установите клиент OpenSSH и добавьте ssh в PATH.") from error
+        raise RuntimeError("Не найден каталог сервера, каталог INI или клиент OpenSSH. Проверьте пути.") from error
     finally:
         session.close()
 
@@ -60,18 +66,28 @@ QComboBox QAbstractItemView {
 """)
         self.setWindowTitle("Настройка ServerDeck · Project Zomboid")
         self.resize(650, 400)
+        self.original = profile
         self.profile = None
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.pending = None
         self.form = QFormLayout(self)
         self.mode = QComboBox()
-        self.mode.addItems(["Termux ARM64", "Удалённый · Linux", "Локальные файлы"])
+        self.mode.addItems(["Termux ARM64", "Удалённый · Linux", "Локальный сервер"])
         self.form.addRow("Сценарий", self.mode)
         self.help = QLabel(wordWrap=True)
         self.help.setOpenExternalLinks(True)
         self.form.addRow(self.help)
         self.directory = QLineEdit()
         self.form.addRow("Каталог сервера", self.directory)
+        self.paths = {}
+        for key, label in (("install","Установка PZ (локально)"), ("data","Данные Zomboid"),
+                           ("config","Каталог INI"), ("workshop","Workshop · папки 108600 через ;"),
+                           ("extra","Доп. каталоги mods через ;")):
+            field = QLineEdit(placeholderText="Автоматически")
+            if profile:
+                field.setText(getattr(profile, key))
+            self.paths[key] = field
+            self.form.addRow(label, field)
         self.folder_browse = QPushButton("Выбрать каталог")
         self.folder_browse.clicked.connect(self.choose_folder)
         self.form.addRow(self.folder_browse)
@@ -92,26 +108,38 @@ QComboBox QAbstractItemView {
         self.form.addRow(self.submit)
         self.timer = QTimer(self, interval=100)
         self.timer.timeout.connect(self.poll)
-        self.mode.currentIndexChanged.connect(self.update_mode)
+        self.mode.currentIndexChanged.connect(self.change_mode)
         self.update_mode()
         if profile:
             if profile.mode == "local":
+                self.mode.blockSignals(True)
                 self.mode.setCurrentIndex(2)
+                self.mode.blockSignals(False)
+                self.update_mode()
             self.directory.setText(profile.directory)
+            if profile.config == profile.directory:
+                self.paths["config"].clear()
             self.host.setText(profile.host)
             self.port.setValue(profile.port or 0)
             self.game.setText(profile.game)
             self.identity.setText(profile.identity)
+
+    def change_mode(self):
+        self.directory.clear()
+        for field in self.paths.values():
+            field.clear()
+        self.update_mode()
 
     def update_mode(self):
         local = self.mode.currentIndex() == 2
         for field in (self.host, self.port, self.identity, self.key_browse, self.game):
             self.form.setRowVisible(field, not local)
         self.form.setRowVisible(self.folder_browse, local)
+        self.form.setRowVisible(self.paths["install"], local)
         if local:
             self.directory.setPlaceholderText(str(Path.home() / "Zomboid" / "Server"))
             self.help.setText("Выберите каталог с INI и SandboxVars. "
-                              "Управление процессом и отправка команд доступны в SSH-профиле.")
+                              "Для запуска нужен StartServer64.bat или start-server.sh.")
             self.submit.setText("Подключить локальные файлы")
             return
         self.host.setPlaceholderText("pz-termux" if self.mode.currentIndex() == 0 else "admin@server.example.org")
@@ -135,16 +163,20 @@ QComboBox QAbstractItemView {
 
     def apply(self):
         try:
+            from .environment import local
+            paths = {k:v.text().strip() for k,v in self.paths.items() if v.isVisible()}
+            if self.original and self.directory.text().strip() == self.original.directory and self.host.text().strip() == self.original.host:
+                paths["selected"] = self.original.selected
             if self.mode.currentIndex() == 2:
-                profile = Profile("local", self.directory.text().strip(), "")
-                self.work(lambda: LocalFiles(profile.directory).list(""), lambda _: self.finish(profile))
+                profile = Profile("local", self.directory.text().strip() or str(Path.home()/"Zomboid"/"Server"), "", **paths)
+                self.work(lambda: local(profile), self.finish)
                 return
-            profile = Profile("remote", self.directory.text().strip(), self.game.text().strip(),
+            profile = Profile("remote", self.directory.text().strip() or "/", self.game.text().strip(),
                               self.host.text().strip(), self.port.value() or None,
-                              self.identity.text().strip())
+                              self.identity.text().strip(), **paths)
             if profile.identity and not Path(profile.identity).is_file():
                 raise ValueError("Файл приватного ключа SSH не найден.")
-            self.work(lambda: check_remote(profile), lambda _: self.finish(profile))
+            self.work(lambda: check_remote(profile), self.finish)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "Настройка сервера", str(error))
 

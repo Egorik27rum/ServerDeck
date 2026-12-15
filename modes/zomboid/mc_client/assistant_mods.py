@@ -1,6 +1,5 @@
 """Inspect Project Zomboid mod.info files without loading game code."""
 
-from itertools import islice
 import posixpath
 import re
 import stat
@@ -24,7 +23,7 @@ def read_metadata(fs, path, limit):
         with fs.open(path, "rb") as stream:
             data = stream.read(limit + 1)
         return data.decode("utf-8-sig", "replace") if len(data) <= limit else ""
-    except (FileNotFoundError, PermissionError):
+    except FileNotFoundError:
         return ""
 
 
@@ -32,36 +31,46 @@ def entries(fs, directory):
     try:
         if not stat.S_ISDIR(fs.lstat(directory).st_mode or 0):
             return []
-        return [entry.filename for entry in islice(fs.listdir_iter(directory, read_aheads=1), 128)
+        return [entry.filename for entry in fs.listdir_iter(directory, read_aheads=1)
                 if stat.S_ISDIR(entry.st_mode or 0) and entry.filename not in (".", "..")
                 and not any(char in entry.filename for char in ("/", "\\", "\0"))]
-    except (FileNotFoundError, PermissionError):
+    except FileNotFoundError:
         return []
 
 
-def inspect(fs, root):
+def inspect(fs, root, *, mods=None, build="", item="", first=False):
     if not stat.S_ISDIR(fs.lstat(root).st_mode or 0):
         return "", {}
-    build = read_metadata(fs, posixpath.join(root, "version.txt"), 512).strip()
+    build = build or read_metadata(fs, posixpath.join(root, "version.txt"), 512).strip()
     build = build if version(build) else ""
-    mods = posixpath.join(root, "mods")
+    mods = mods or posixpath.join(root, "mods")
     inventory = {}
     for folder in entries(fs, mods):
+        if folder.startswith(".serverdeck-"):
+            continue
         directory = posixpath.join(mods, folder)
-        variants = [name for name in entries(fs, directory) if version(name)][:16]
+        variants = [name for name in entries(fs, directory) if version(name)]
         if build:
             variants = [name for name in variants if version(name) <= version(build)]
-        for variant in [*sorted(variants, key=version, reverse=True), ""]:
+        for variant in [*sorted(variants, key=version, reverse=True), "common", ""]:
             path = posixpath.join(directory, variant, "mod.info")
             fields = {}
-            for line in read_metadata(fs, path, 8192).splitlines():
+            for line in read_metadata(fs, path, 65536).splitlines():
                 key, sep, value = line.partition("=")
                 if sep:
                     fields[key.strip()] = value.strip()
             identifier = fields.get("id", "").lstrip("\\")
             if identifier:
+                fields["_folder"] = directory
+                fields["_item"] = item
+                fields["_maps"] = []
+                for branch in dict.fromkeys((variant, "common", "")):
+                    base = posixpath.join(directory, branch, "media/maps")
+                    for name in entries(fs, base):
+                        if read_metadata(fs, posixpath.join(base, name, "map.info"), 65536):
+                            fields["_maps"].append(name)
                 inventory.setdefault(identifier, []).append((variant, fields))
-                if build:
+                if build or first:
                     break
     return build, inventory
 

@@ -320,6 +320,11 @@ class ServerFiles:
             current = self.snapshot(sftp, remote)
             if current != expected:
                 raise VersionConflict(current)
+            if expected and path.lower().endswith((".ini", ".lua")):
+                backup = remote + "." + uuid4().hex[:12] + ".bak"
+                with sftp.open(backup, "wx") as copy:
+                    sftp.chmod(backup, 0o600)
+                    copy.write(expected.data)
             mode = stat.S_IMODE(expected.mode) if expected is not None else 0o600
             temporary = posixpath.join(posixpath.dirname(remote), ".mc-client-" + uuid4().hex)
             created = False
@@ -374,12 +379,15 @@ class ServerFiles:
         return posixpath.join(remote, parts[-1]) if not directory else remote
 
     def config_root(self, sftp):
-        return posixpath.join(sftp.normalize("."), "Zomboid", "Server")
+        return getattr(getattr(self.session, "profile", None), "config", "") or posixpath.join(self.data_root(sftp), "Server")
+
+    def data_root(self, sftp):
+        return getattr(getattr(self.session, "profile", None), "data", "") or posixpath.join(sftp.normalize("."), "Zomboid")
 
     def log_tail(self):
         with self.open_files() as sftp:
             config = self.remote_path(sftp, "", directory=True)
-            parent = posixpath.dirname(config)
+            parent = self.data_root(sftp)
             if not stat.S_ISDIR(sftp.lstat(parent).st_mode or 0):
                 raise ValueError("Каталог журнала является символической ссылкой.")
             path = posixpath.join(parent, "server-console.txt")
@@ -392,6 +400,9 @@ class ServerFiles:
                 return ""
 
     def mod_manifests(self):
+        if getattr(self.session, "profile", None):
+            from .environment import inventory
+            return inventory(self)
         from .assistant_mods import inspect
 
         with self.open_files() as sftp:
@@ -402,7 +413,7 @@ class ServerFiles:
     def open_mods(self):
         with self.open_files(timeout_seconds=1200) as sftp:
             config = self.remote_path(sftp, "", directory=True)
-            root = posixpath.dirname(config)
+            root = self.data_root(sftp)
             if not stat.S_ISDIR(sftp.lstat(root).st_mode or 0):
                 raise ValueError("Каталог Zomboid недоступен или является ссылкой.")
             destination = posixpath.join(root, "mods")
@@ -423,4 +434,4 @@ class GameDataFiles(ServerFiles):
     """Use the game data root for explicit save and mod exports."""
 
     def config_root(self, sftp):
-        return posixpath.join(sftp.normalize("."), "Zomboid")
+        return self.data_root(sftp)

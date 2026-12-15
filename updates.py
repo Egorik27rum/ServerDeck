@@ -11,9 +11,9 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 REPOSITORY = "Egorik27rum/ServerDeck"
-ASSET = "GameServerClient-Setup-x64.exe"
-APPIMAGE = "GameServerClient-x86_64.AppImage"
-FLATPAK = "GameServerClient-x86_64.flatpak"
+ASSET = "ServerDeck-Setup-x64.exe"
+APPIMAGE = "ServerDeck-x86_64.AppImage"
+FLATPAK = "ServerDeck-x86_64.flatpak"
 API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 
 
@@ -67,8 +67,8 @@ def latest_release(current, asset_name=ASSET):
 
 
 def clear_downloads():
-    directory = Path(tempfile.gettempdir()) / "GameServerClientUpdates"
-    for path in directory.glob("GameServerClient-Update-*.exe"):
+    directory = Path(tempfile.gettempdir()) / "ServerDeckUpdates"
+    for path in directory.glob("ServerDeck-Update-*.exe"):
         try:
             path.unlink()
         except OSError:
@@ -109,12 +109,12 @@ def replace_appimage(path, url, expected, size):
 def download_setup(url, expected, size, *, directory=None, suffix=".exe"):
     digest = hashlib.sha256()
     if directory is None:
-        directory = Path(tempfile.gettempdir()) / "GameServerClientUpdates"
+        directory = Path(tempfile.gettempdir()) / "ServerDeckUpdates"
         directory.mkdir(exist_ok=True)
     path = None
     try:
         with urlopen(url, timeout=30) as source, tempfile.NamedTemporaryFile(
-                prefix="GameServerClient-Update-", suffix=suffix, dir=directory, delete=False) as target:
+                prefix="ServerDeck-Update-", suffix=suffix, dir=directory, delete=False) as target:
             path = Path(target.name)
             remaining = size
             while chunk := source.read(128 * 1024):

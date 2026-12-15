@@ -29,6 +29,9 @@ def check_remote(profile):
         session.close()
 
 
+JAVA_LINK = '<a href="https://adoptium.net/temurin/releases/?version=21">Скачать Java 21 (Eclipse Temurin)</a>'
+
+
 class Setup(QDialog):
     def __init__(self, parent=None, profile=None):
         super().__init__(parent)
@@ -120,7 +123,7 @@ QComboBox QAbstractItemView {
         for field in (self.host, self.port, self.game, self.identity, self.key_browse):
             self.form.setRowVisible(field, not local)
         if local:
-            self.help.setText('Установите Java 21. Выберите версию и прочитайте <a href="https://www.minecraft.net/eula">Minecraft EULA</a>.')
+            self.help.setText(JAVA_LINK + '. При установке добавьте Java в PATH. Выберите версию и прочитайте <a href="https://www.minecraft.net/eula">Minecraft EULA</a>.')
         else:
             platform = (
                 "В Termux установите openssh, Java 21, bash и tmux, запустите sshd, узнайте имя через whoami."
@@ -128,7 +131,7 @@ QComboBox QAbstractItemView {
                 "На сервере установите Java 21, bash, tmux и OpenSSH Server, включите sshd и подсистему SFTP."
             )
             self.help.setText(
-                platform + ' Добавьте публичный ключ в ~/.ssh/authorized_keys. Один раз подключитесь '
+                platform + ("" if index == 3 else " " + JAVA_LINK + ".") + ' Добавьте публичный ключ в ~/.ssh/authorized_keys. Один раз подключитесь '
                 'системным ssh -p ПОРТ пользователь@хост и сверьте отпечаток ключа сервера. '
                 'В каталоге сервера запустите официальный <a href="https://neoforged.net/">'
                 'установщик NeoForge</a> командой java -jar installer.jar --installServer. '

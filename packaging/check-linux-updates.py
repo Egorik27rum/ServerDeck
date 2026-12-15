@@ -12,7 +12,7 @@ from qt_updates import UpdateCheck
 from updates import APPIMAGE, FLATPAK, REPOSITORY
 
 app = QApplication([])
-for image, asset in (("/tmp/GameServerClient.AppImage", APPIMAGE), ("", FLATPAK)):
+for image, asset in (("/tmp/ServerDeck.AppImage", APPIMAGE), ("", FLATPAK)):
     window = QWidget()
     button = QPushButton(window)
     check = UpdateCheck(window, button)

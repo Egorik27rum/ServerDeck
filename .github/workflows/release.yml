@@ -76,12 +76,12 @@ jobs:
           }
           $destination = Join-Path $root 'ServerDeck Custom'
           $flags = @(('/DIR="{0}"' -f $destination), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-          $setup = Start-Process ./dist/GameServerClient-Setup-x64.exe -Wait -PassThru -ArgumentList $flags
+          $setup = Start-Process ./dist/ServerDeck-Setup-x64.exe -Wait -PassThru -ArgumentList $flags
           if ($setup.ExitCode -ne 0) { throw "Setup exited with $($setup.ExitCode)" }
           & (Join-Path $destination 'openssh/ssh.exe') -V
           if ($LASTEXITCODE -ne 0) { throw 'Bundled OpenSSH failed to run' }
           foreach ($game in 'minecraft', 'zomboid') {
-            $app = Start-Process (Join-Path $destination 'GameServerClient.exe') -PassThru -ArgumentList @('--game', $game, '--demo')
+            $app = Start-Process (Join-Path $destination 'ServerDeck.exe') -PassThru -ArgumentList @('--game', $game, '--demo')
             try {
               $visible = $false
               for ($attempt = 0; $attempt -lt 30; $attempt++) {
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: dist/GameServerClient-Setup-x64.exe
+          path: dist/ServerDeck-Setup-x64.exe
           if-no-files-found: error
 
   publish:
@@ -118,13 +118,21 @@ jobs:
       - name: Publish stable release with all three assets
         run: |
           assets=(
-            release/GameServerClient-Setup-x64.exe
-            release/GameServerClient-x86_64.AppImage
-            release/GameServerClient-x86_64.flatpak
+            release/ServerDeck-Setup-x64.exe
+            release/ServerDeck-x86_64.AppImage
+            release/ServerDeck-x86_64.flatpak
           )
           for asset in "${assets[@]}"; do test -s "$asset" || exit 1; done
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "ServerDeck $VERSION" --notes-file "docs/releases/$VERSION.md"
+          fi
+          # 0.3.8 resolves assets by exact filename. Keep transition aliases for this release.
+          if [[ "$VERSION" == 0.3.9 ]]; then
+            for asset in "${assets[@]}"; do
+              legacy="${asset/ServerDeck/GameServerClient}"
+              cp "$asset" "$legacy"
+              assets+=("$legacy#ServerDeck · обновление с 0.3.8 · ${asset##*.}")
+            done
           fi
           gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

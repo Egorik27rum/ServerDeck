@@ -35,6 +35,6 @@ flatpak_cmd=(flatpak run --user io.github.Egorik27rum.GameServerClient)
 for game in minecraft zomboid; do
     title='ServerDeck · Minecraft'
     if [[ $game == zomboid ]]; then title='ServerDeck · Project Zomboid'; fi
-    xvfb-run -a bash "$0" --check-mode "$title" dist/linux/GameServerClient-x86_64.AppImage --game "$game" --demo
+    xvfb-run -a bash "$0" --check-mode "$title" dist/linux/ServerDeck-x86_64.AppImage --game "$game" --demo
     xvfb-run -a bash "$0" --check-mode "$title" "${flatpak_cmd[@]}" --game "$game" --demo
 done

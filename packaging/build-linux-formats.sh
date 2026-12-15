@@ -19,7 +19,7 @@ cat > "$app_id.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=ServerDeck
-Exec=GameServerClient
+Exec=ServerDeck
 Icon=$app_id
 Categories=Game;
 Terminal=false
@@ -30,15 +30,15 @@ cp "$icon" "AppDir/$app_id.png"
 cp -a "$stage" AppDir/usr/client
 cat > AppDir/AppRun <<'APP'
 #!/bin/sh
-exec "$(dirname "$0")/usr/client/GameServerClient" "$@"
+exec "$(dirname "$0")/usr/client/ServerDeck" "$@"
 APP
 chmod +x AppDir/AppRun
 curl -fsSL --retry 3 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o appimagetool
 chmod +x appimagetool
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool AppDir "$output/GameServerClient-x86_64.AppImage"
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool AppDir "$output/ServerDeck-x86_64.AppImage"
 
 cp -a "$stage" flatpak-app/files/client
-ln -s ../client/GameServerClient flatpak-app/files/bin/GameServerClient
+ln -s ../client/ServerDeck flatpak-app/files/bin/ServerDeck
 cp "$app_id.desktop" flatpak-app/export/share/applications/
 cp "$icon" "flatpak-app/export/share/icons/hicolor/128x128/apps/$app_id.png"
 cat > flatpak-app/metadata <<METADATA
@@ -46,7 +46,7 @@ cat > flatpak-app/metadata <<METADATA
 name=$app_id
 runtime=org.freedesktop.Platform/x86_64/25.08
 sdk=org.freedesktop.Sdk/x86_64/25.08
-command=GameServerClient
+command=ServerDeck
 
 [Context]
 shared=network;ipc;
@@ -59,4 +59,4 @@ org.freedesktop.Flatpak=talk
 METADATA
 flatpak build-export flatpak-repo flatpak-app stable
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak-repo "$output/GameServerClient-x86_64.flatpak" "$app_id" stable
+  flatpak-repo "$output/ServerDeck-x86_64.flatpak" "$app_id" stable

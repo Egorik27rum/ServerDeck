@@ -55,11 +55,11 @@ jobs:
           python -c 'from updates import version_tuple; import os; version_tuple(os.environ["VERSION"])'
           printf '%s\n' "$VERSION" > release-version.txt
           QT_QPA_PLATFORM=offscreen python -c 'from PySide6.QtGui import QGuiApplication,QIcon; a=QGuiApplication([]); assert QIcon("modes/zomboid/mc_client/assets/app.ico").pixmap(128,128).save("linux-icon.png")'
-          python -m PyInstaller --onedir --name GameServerClient \
+          python -m PyInstaller --onedir --name ServerDeck \
             --add-data 'release-version.txt:.' \
             --add-data 'modes/zomboid/mc_client/assets:modes/zomboid/mc_client/assets' \
             --add-data 'modes/minecraft/mc_client/assets:modes/minecraft/mc_client/assets' game_server_client.py
-          bash packaging/build-linux-formats.sh dist/GameServerClient dist/linux linux-icon.png
+          bash packaging/build-linux-formats.sh dist/ServerDeck dist/linux linux-icon.png
       - name: Download packages from a previous build
         if: inputs.artifact_run != ''
         env:
@@ -67,7 +67,7 @@ jobs:
           ARTIFACT_RUN: ${{ inputs.artifact_run }}
         run: |
           gh run download "$ARTIFACT_RUN" --repo "$GITHUB_REPOSITORY" --name linux-x86_64 --dir dist/linux
-          chmod +x dist/linux/GameServerClient-x86_64.AppImage
+          chmod +x dist/linux/ServerDeck-x86_64.AppImage
       - name: Verify Windows-independent update routing
         run: PYTHONPATH=. QT_QPA_PLATFORM=offscreen python packaging/check-linux-updates.py
       - name: Verify both modes from both packages
@@ -76,7 +76,7 @@ jobs:
         run: |
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform//25.08
-          flatpak install --user -y --bundle dist/linux/GameServerClient-x86_64.flatpak
+          flatpak install --user -y --bundle dist/linux/ServerDeck-x86_64.flatpak
           dbus-run-session -- bash packaging/check-linux-launch.sh
       - uses: actions/upload-artifact@v4
         if: inputs.artifact_run == ''

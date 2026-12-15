@@ -11,7 +11,7 @@
   <a href="#обновление">Обновление</a>
 </p>
 
-**В [версии 0.3.8](https://github.com/Egorik27rum/ServerDeck/releases/tag/v0.3.8)** можно создать профиль Project Zomboid из чата или меню файлов, сравнить списки модов и перенести их между профилями. [Пример с `servertest.ini`](#создание-профиля-с-модами).
+**[ServerDeck 0.3.9](https://github.com/Egorik27rum/ServerDeck/releases/tag/v0.3.9)** добавляет локальный запуск Project Zomboid, менеджер модов и профилей, поиск раздельных каталогов и ссылку на Java 21 в настройке Minecraft.
 
 ## Скачать
 
@@ -19,14 +19,14 @@
 
 | Система | Скачать | Запуск |
 | --- | --- | --- |
-| Windows 10/11 x64 | [Setup](https://github.com/Egorik27rum/ServerDeck/releases/latest/download/GameServerClient-Setup-x64.exe) | Запустите установщик, затем **ServerDeck** из меню «Пуск». В комплекте есть OpenSSH. |
-| Linux x86-64 | [AppImage](https://github.com/Egorik27rum/ServerDeck/releases/latest/download/GameServerClient-x86_64.AppImage) | В каталоге загрузки выполните `chmod +x GameServerClient-x86_64.AppImage`, затем `./GameServerClient-x86_64.AppImage`. |
-| Linux x86-64 | [Flatpak](https://github.com/Egorik27rum/ServerDeck/releases/latest/download/GameServerClient-x86_64.flatpak) | Подключите Flathub для среды Freedesktop 25.08 и выполните `flatpak install --user ./GameServerClient-x86_64.flatpak`. |
+| Windows 10/11 x64 | [Setup](https://github.com/Egorik27rum/ServerDeck/releases/latest/download/ServerDeck-Setup-x64.exe) | Запустите установщик, затем **ServerDeck** из меню «Пуск». В комплекте есть OpenSSH. |
+| Linux x86-64 | [AppImage](https://github.com/Egorik27rum/ServerDeck/releases/latest/download/ServerDeck-x86_64.AppImage) | В каталоге загрузки выполните `chmod +x ServerDeck-x86_64.AppImage`, затем `./ServerDeck-x86_64.AppImage`. |
+| Linux x86-64 | [Flatpak](https://github.com/Egorik27rum/ServerDeck/releases/latest/download/ServerDeck-x86_64.flatpak) | Подключите Flathub для среды Freedesktop 25.08 и выполните `flatpak install --user ./ServerDeck-x86_64.flatpak`. |
 
 <details>
 <summary>Зависимости и запуск на Linux</summary>
 
-- Без FUSE используйте `./GameServerClient-x86_64.AppImage --appimage-extract-and-run`.
+- Без FUSE используйте `./ServerDeck-x86_64.AppImage --appimage-extract-and-run`.
 - Для подключения Flathub выполните `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`. После установки откройте приложение из меню или выполните `flatpak run io.github.Egorik27rum.GameServerClient`.
 - Для SSH нужен OpenSSH на основной системе, для локального NeoForge — Java 21. Flatpak запускает эти инструменты через `flatpak-spawn --host` и имеет доступ к файлам хоста, включая настройки SSH и каталог сервера.
 - Нужна графическая сессия X11 или Wayland с XWayland. В SteamOS откройте режим рабочего стола.
@@ -86,7 +86,7 @@
 
 **Сервер Build 42 по SSH.** Подготовьте [доступ по SSH](#подключение-по-ssh). В сценарии **Termux ARM64** или **Удалённый · Linux** укажите абсолютный путь к каталогу сборки с [контроллером PZ](modes/zomboid/serverctl.sh) и `start.sh`. Конфигурации клиент открывает отдельно, в `~/Zomboid/Server` пользователя SSH. Для порта можно оставить **Из OpenSSH**. Игровой адрес укажите отдельно, например `192.168.1.50:16261`.
 
-### Запуск и проверка модов в этой ветке
+### Запуск и проверка модов в ServerDeck 0.3.9
 
 1. Укажите каталог INI или установку PZ. В Windows поддерживаются `StartServer64.bat`, `StartServer32.bat` и комплектная Java сборки с `ProjectZomboidServer.bat`. В Linux нужен `start-server.sh` или `start.sh`, передающий аргументы через `"$@"`. Для SSH обновите `serverctl.sh` из этой ветки, сохранив предыдущую версию. Без пути клиент ищет контроллер в подкаталогах домашней папки.
 2. Если каталоги разделены, укажите папку данных, каталог INI, папки Workshop уровня `108600` и дополнительные корни модов в настройках. Несколько путей разделяйте точкой с запятой. Для запуска игра должна видеть INI в `Server` каталога данных. Отдельные копии INI можно редактировать. Дополнительные каталоги используются для поиска и сами по себе не меняют пути загрузки игры.
@@ -168,11 +168,11 @@
 
 ## Запуск из исходников
 
-Для повторения поведения выпуска используйте [исходники v0.3.8](https://github.com/Egorik27rum/ServerDeck/tree/v0.3.8). Код в `main` может отличаться от релиза. Чтобы получить именно эту версию в новой папке, выполните
+Для повторения поведения выпуска используйте [исходники v0.3.9](https://github.com/Egorik27rum/ServerDeck/tree/v0.3.9). Код в `main` может отличаться от релиза. Чтобы получить именно эту версию в новой папке, выполните
 
 ```sh
-git clone --branch v0.3.8 --depth 1 https://github.com/Egorik27rum/ServerDeck.git ServerDeck-0.3.8
-cd ServerDeck-0.3.8
+git clone --branch v0.3.9 --depth 1 https://github.com/Egorik27rum/ServerDeck.git ServerDeck-0.3.9
+cd ServerDeck-0.3.9
 ```
 
 Далее используйте Python 3.12 или 3.13 в активированном виртуальном окружении из корня проекта. Зависимости Qt у обоих режимов одинаковы.
@@ -183,7 +183,7 @@ python game_server_client.py --game minecraft --demo
 python game_server_client.py --game zomboid --demo
 ```
 
-Запускайте по одной игре за раз. `--demo` показывает интерфейс на примерах, `--demo-conflict` — конфликт версий файла. Для работы со своими данными замените флаг на `--setup`. В установленной Windows-версии те же параметры принимает `GameServerClient.exe`.
+Запускайте по одной игре за раз. `--demo` показывает интерфейс на примерах, `--demo-conflict` — конфликт версий файла. Для работы со своими данными замените флаг на `--setup`. В установленной Windows-версии те же параметры принимает `ServerDeck.exe`.
 
 <details>
 <summary>Тесты и сборка</summary>
